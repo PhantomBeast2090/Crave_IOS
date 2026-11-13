@@ -29,6 +29,16 @@ nonisolated enum UserRole: String, Sendable, Codable, CaseIterable {
         default: self = .student
         }
     }
+
+    /// Role assigned to a profile created on first verified sign-in.
+    ///
+    /// Mirrors Android's `SupabaseAuthRepository`: the signup metadata only
+    /// records role *intent*, and a VENDOR request becomes `PENDING_VENDOR`
+    /// until an administrator approves it. Unknown/absent intent becomes a
+    /// student, never a vendor or admin.
+    static func assignedProfileRole(requestedRole: String?) -> UserRole {
+        requestedRole?.uppercased() == "VENDOR" ? .pendingVendor : .student
+    }
 }
 
 /// Session-level auth state.

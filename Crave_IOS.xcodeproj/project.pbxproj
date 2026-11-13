@@ -21,6 +21,7 @@
 		4F64E69000000000000000F2 /* ReviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F64E69000000000000000F3 /* ReviewTests.swift */; };
 		4F64E69000000000000000F4 /* ExploreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F64E69000000000000000F5 /* ExploreTests.swift */; };
 		4F64E69000000000000000F6 /* DeliveryModeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F64E69000000000000000F7 /* DeliveryModeTests.swift */; };
+		4F64E69000000000000000F8 /* RegistrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F64E69000000000000000F9 /* RegistrationTests.swift */; };
 		4F64E69000000000000000E1 /* AcceptanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F64E69000000000000000E3 /* AcceptanceTests.swift */; };
 		4F64E69000000000000000E2 /* ReproTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F64E69000000000000000E4 /* ReproTests.swift */; };
 /* End PBXBuildFile section */
@@ -57,6 +58,7 @@
 		4F64E69000000000000000F3 /* ReviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewTests.swift; sourceTree = "<group>"; };
 		4F64E69000000000000000F5 /* ExploreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreTests.swift; sourceTree = "<group>"; };
 		4F64E69000000000000000F7 /* DeliveryModeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeliveryModeTests.swift; sourceTree = "<group>"; };
+		4F64E69000000000000000F9 /* RegistrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegistrationTests.swift; sourceTree = "<group>"; };
 		4F64E69000000000000000E3 /* AcceptanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcceptanceTests.swift; sourceTree = "<group>"; };
 		4F64E69000000000000000E5 /* Crave_IOUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = Crave_IOUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		4F64E69000000000000000E4 /* ReproTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReproTests.swift; sourceTree = "<group>"; };
@@ -146,6 +148,7 @@
 				4F64E69000000000000000F3 /* ReviewTests.swift */,
 				4F64E69000000000000000F5 /* ExploreTests.swift */,
 				4F64E69000000000000000F7 /* DeliveryModeTests.swift */,
+				4F64E69000000000000000F9 /* RegistrationTests.swift */,
 			);
 			path = Crave_IOSTests;
 			sourceTree = "<group>";
@@ -318,6 +321,7 @@
 				4F64E69000000000000000F2 /* ReviewTests.swift in Sources */,
 				4F64E69000000000000000F4 /* ExploreTests.swift in Sources */,
 				4F64E69000000000000000F6 /* DeliveryModeTests.swift in Sources */,
+				4F64E69000000000000000F8 /* RegistrationTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

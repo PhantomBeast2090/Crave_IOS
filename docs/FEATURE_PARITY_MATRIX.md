@@ -22,9 +22,9 @@ exists. Rows marked ⛔ stay open until the referenced migration is applied.
 | A1 | Splash restores session, routes by role | `feature/auth/splash/` | `Core/App/SplashView.swift`, `AppState.swift`, `RootView.swift` | 🟡 |
 | A2 | One-time onboarding gate | `OnboardingScreen.kt` | `Core/App/OnboardingView.swift` | 🟡 |
 | A3 | Login with role hint, role routing | `LoginScreen.kt` | `Feature/Auth/LoginView.swift` | 🟡 |
-| A4 | Student registration + email confirmation | `RegisterScreen.kt` | `Feature/Auth/RegisterView.swift` | 🟡 |
-| A5 | **Vendor registration → `PENDING_VENDOR`** | `RegisterScreen.kt` (`RegistrationRole.VENDOR`), `SupabaseAuthRepository.kt:121` | `Feature/Auth/RegisterView.swift`, `SupabaseAuthService.swift`, `UserRole.pendingVendor` | 🟡 compile-verified; live registration not exercised |
-| A6 | **Pending-vendor gate screen** | `VendorPendingScreen.kt` | `Feature/Vendor/PendingVendorView.swift`, `RootView.swift` | 🟡 compile-verified; live approval transition not exercised |
+| A4 | Student registration + email confirmation | `RegisterScreen.kt` | `Feature/Auth/RegisterView.swift`, `RegistrationForm.swift` | 🟡 live signup reaches backend and shows the verify dialog (simulator); confirmation link sign-in not exercised |
+| A5 | **Vendor registration → `PENDING_VENDOR`** | `RegisterScreen.kt` (`RegistrationRole.VENDOR`), `SupabaseAuthRepository.kt:121` | `Feature/Auth/RegisterView.swift`, `RegistrationForm.swift`, `UserRole.assignedProfileRole`, `SupabaseAuthService.swift` | 🟡 role cards/notice/CTA/dialog verified on simulator; VENDOR metadata → `PENDING_VENDOR` unit-tested; live vendor application + approval not exercised |
+| A6 | **Pending-vendor gate screen** | `VendorPendingScreen.kt` | `Feature/Vendor/PendingVendorView.swift`, `RootView.swift` | 🟡 implemented to Android copy/layout (breathing hourglass respects Reduce Motion, one-tap logout); live `PENDING_VENDOR` approval transition not exercised |
 | A7 | Logout clears session, cache, realtime | `ProfileScreen.kt` | `AppState.signOut`, `StudentFlow` | 🟡 |
 | A8 | Profile edit (name, phone, registration no.) | `ProfileScreen.kt` | `ProfileView.swift` | 🟡 |
 
@@ -328,3 +328,55 @@ exists. Rows marked ⛔ stay open until the referenced migration is applied.
   `VendorProfileView`'s `Form`, moved `SlotRow`/`SlotWrite` out of
   `OutletWrite`, and replaced a heterogeneous `update([String: Any])`
   dictionary with a typed `SlotCapacityWrite`. No vendor behavior was changed.
+
+### M1 (continued) — vendor registration + pending gate (A5–A6)
+
+- Registration model (`RegistrationForm.swift`): `RegistrationRole` carries
+  Android's card copy/labels/role intent; `RegistrationForm` owns validation,
+  trimmed submission metadata, CTA titles, the vendor approval notice, and the
+  role-aware verification dialog. The SRM registration-number field is
+  student-only and is never submitted for a vendor application — even when
+  stale text remains in the hidden field.
+- Validation messages match Android: "Name is required", "Email is required",
+  "Enter a valid email address", "Password must be at least 8 characters".
+  Errors stay hidden until the first submit, then update live.
+- UI (`RegisterView`): student/vendor role cards with selected/checkmark
+  states, vendor "requires admin approval after email verification" notice,
+  role-specific CTA ("Create Account" / "Submit Vendor Application"), and the
+  Android vendor dialog ("Vendor Application Submitted"). Includes a
+  deliberate iOS-only confirm-password field (Android has one password field);
+  it prevents a mistyped password from locking a new account and has no
+  `.newPassword` content type so AutoFill does not show a second
+  strong-password panel.
+- Profile-role rule (`UserRole.assignedProfileRole`): first verified sign-in
+  creates the profile from signup metadata; `requested_role == VENDOR` becomes
+  `PENDING_VENDOR`, anything else (including absent/unknown/admin intent)
+  becomes `STUDENT`. Unit-tested; the inline check in `SupabaseAuthService` now
+  uses this rule.
+- Sign-up contract: `SupabaseAuthService.signUp` always ends in
+  `AppError.emailConfirmationRequired` and returns to login with the verify
+  dialog, matching Android. If the backend returns a session (email
+  confirmation disabled on the live project), it is signed out first so the
+  app cannot enter the main flow without a profile. Profile creation remains
+  deferred to the first verified sign-in because migration `007` dropped the
+  `on_auth_user_created` trigger.
+- Pending gate (`PendingVendorView`): Android's "Application Under Review"
+  copy, orange hourglass in a tinted circle that breathes (disabled under
+  Reduce Motion), review explainer card, and a one-tap Log Out. `RootView`
+  still routes `PENDING_VENDOR` only here; no vendor data or actions load.
+- Test seams: `-crave-reset-session` clears the persisted Supabase session at
+  launch so auth surfaces are deterministic. UI tests also dismiss iOS's
+  system "Use Strong Password?" panel via its close glyph before typing and
+  scroll the form to reveal the confirm field.
+- Evidence: build succeeds;
+  `xcodebuild test -only-testing:Crave_IOSTests` → **126 tests, 0 failures**
+  (14 `RegistrationTests`: role copy, validation, trimmed metadata,
+  vendor→`PENDING_VENDOR` rule, verify-dialog copy, registration-number
+  hiding). Simulator (iPhone 17, iOS 26.5):
+  `test01_onboardingAndAuthSurfaces` and `test02_registerShowsVerifyDialog`
+  both pass against the live project — vendor card shows the approval notice,
+  hides the SRM field, renames the CTA, and a real sign-up produces the
+  "Verify Your Email" dialog.
+- **Not yet verified**: a live vendor application followed by a management
+  approval (`PENDING_VENDOR` → `VENDOR`) and the pending gate on a real
+  pending account; the confirmation email link itself was not followed.

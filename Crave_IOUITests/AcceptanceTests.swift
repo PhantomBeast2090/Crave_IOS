@@ -21,11 +21,28 @@ final class CraveAcceptanceTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func launch(appearance: String? = nil) {
+    private func launch(appearance: String? = nil, resetSession: Bool = false) {
         if let appearance {
             app.launchArguments.append(contentsOf: ["-crave-appearance", appearance])
         }
+        if resetSession {
+            app.launchArguments.append("-crave-reset-session")
+        }
         app.launch()
+    }
+
+    /// iOS presents the system "Use Strong Password?" AutoFill panel when a
+    /// new-password field gains focus. It swallows keystrokes, so dismiss it
+    /// before typing. Tapping the panel's close glyph (not the backdrop)
+    /// keeps the text field focused.
+    private func dismissStrongPasswordSheetIfPresent() {
+        let fill = app.buttons["Fill Strong Password"]
+        guard fill.waitForExistence(timeout: 3) else { return }
+
+        let close = fill.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: fill.frame.width - 1, dy: -209))
+        close.tap()
+        XCTAssertFalse(fill.waitForExistence(timeout: 2), "strong-password panel must be dismissible")
     }
 
     private func shoot(_ name: String) {
@@ -162,13 +179,10 @@ final class CraveAcceptanceTests: XCTestCase {
     // MARK: - TEST 1: onboarding + auth surfaces (no credentials needed)
 
     func test01_onboardingAndAuthSurfaces() {
-        launch(appearance: "light")
-        // A restored session lands straight on Home — verify that too.
-        if app.tabBars.buttons["Discover"].waitForExistence(timeout: 15) {
-            shoot("01-home-authenticated-light")
-            assertLightScreen("home in light mode")
-            return
-        }
+        // Deterministic start: clear any persisted session so the auth
+        // surfaces are always exercised (restored-session routing is covered
+        // by the credentialed tests, which reuse an existing session).
+        launch(appearance: "light", resetSession: true)
         passOnboardingIfNeeded()
 
         // Login screen renders with working fields.
@@ -186,13 +200,34 @@ final class CraveAcceptanceTests: XCTestCase {
         XCTAssertTrue(app.secureTextFields["registerPassword"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.secureTextFields["registerConfirm"].exists)
         shoot("01-register-light")
+
+        // Role cards mirror Android. Vendor applications hide the SRM
+        // registration number, show the approval notice, and rename the CTA.
+        let studentRole = app.buttons["Register as Student"]
+        let vendorRole = app.buttons["Register as Vendor"]
+        XCTAssertTrue(studentRole.waitForExistence(timeout: 10))
+        XCTAssertTrue(vendorRole.exists)
+        XCTAssertTrue(app.textFields["registerRegNo"].exists)
+        XCTAssertEqual(app.buttons["createAccountButton"].label, "Create Account")
+
+        vendorRole.tap()
+        let vendorNotice = app.staticTexts
+            .matching(NSPredicate(format: "label CONTAINS 'admin approval'"))
+            .element
+        XCTAssertTrue(vendorNotice.waitForExistence(timeout: 5), "vendor approval notice must appear")
+        XCTAssertFalse(app.textFields["registerRegNo"].exists, "vendors must not see the student registration number")
+        XCTAssertEqual(app.buttons["createAccountButton"].label, "Submit Vendor Application")
+        shoot("01-register-vendor-light")
+
+        studentRole.tap()
+        XCTAssertTrue(app.textFields["registerRegNo"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["createAccountButton"].label, "Create Account")
     }
 
     // MARK: - TEST 2: registration verify-email UX (confirmation enforced)
 
     func test02_registerShowsVerifyDialog() throws {
-        launch()
-        signOutIfNeeded()
+        launch(resetSession: true)
         passOnboardingIfNeeded()
         app.buttons["Create an account"].tap()
         XCTAssertTrue(app.textFields["registerName"].waitForExistence(timeout: 10))
@@ -207,24 +242,25 @@ final class CraveAcceptanceTests: XCTestCase {
         let registerPassword = app.secureTextFields["registerPassword"]
         XCTAssertTrue(registerPassword.waitForExistence(timeout: 10))
         registerPassword.tap()
+        // Dismiss AutoFill BEFORE typing: otherwise the panel appears after
+        // the first character and swallows the rest. The close glyph keeps
+        // the field focused.
+        dismissStrongPasswordSheetIfPresent()
         registerPassword.typeText("Test1234!")
         let registerConfirm = app.secureTextFields["registerConfirm"]
         XCTAssertTrue(registerConfirm.waitForExistence(timeout: 10))
-        // The confirm field starts below the fold with the keyboard up, and
-        // tapping it directly can stale the element. Dismiss the keyboard if
-        // present, scroll the field into view, then interact.
-        if app.keyboards.count > 0 {
-            app.keyboards.buttons["return"].tap()
-        }
+        // The confirm field sits behind the keyboard. Scrolling the sheet
+        // dismisses the keyboard interactively and brings it into view.
         var revealed = false
-        for _ in 0..<5 {
+        for _ in 0..<6 {
             if app.secureTextFields["registerConfirm"].isHittable { revealed = true; break }
-            app.swipeUp()
+            app.scrollViews.firstMatch.swipeUp()
         }
         XCTAssertTrue(revealed, "confirm field must scroll into view")
-        let registerConfirmFresh = app.secureTextFields["registerConfirm"]
-        registerConfirmFresh.tap()
-        registerConfirmFresh.typeText("Test1234!")
+        // AutoFill may show a saved-credential pill over the field's centre;
+        // the right edge is clear and still inside the field.
+        registerConfirm.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        registerConfirm.typeText("Test1234!")
         app.buttons["createAccountButton"].tap()
 
         // Either the verify dialog (confirmation ON — expected) …
@@ -469,18 +505,6 @@ final class CraveAcceptanceTests: XCTestCase {
     }
 
     // MARK: - Shared auth helper
-    /// Signs out when a session is active, so auth UX can be exercised.
-    private func signOutIfNeeded() {
-        guard app.tabBars.buttons["Discover"].waitForExistence(timeout: 10) else { return }
-        app.tabBars.buttons["Profile"].tap()
-        guard app.buttons["Sign Out"].waitForExistence(timeout: 15) else { return }
-        app.buttons["Sign Out"].tap()
-        let sheet = app.sheets.element
-        if sheet.waitForExistence(timeout: 5) {
-            sheet.buttons["Sign Out"].tap()
-        }
-    }
-
     /// Signs in with a confirmed account, or reuses the existing session.
     private func signInIfNeeded(_ email: String, _ password: String) throws {
         if app.tabBars.buttons["Discover"].waitForExistence(timeout: 10) { return } // already in

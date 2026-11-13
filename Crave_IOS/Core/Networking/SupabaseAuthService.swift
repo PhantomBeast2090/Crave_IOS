@@ -134,9 +134,9 @@ nonisolated struct SupabaseAuthService: AuthService {
                 name: nameFromMeta,
                 email: email,
                 phone: phoneFromMeta,
-                role: (meta["requested_role"]?.stringValue?.uppercased() == "VENDOR")
-                    ? "PENDING_VENDOR"
-                    : "STUDENT",
+                role: UserRole.assignedProfileRole(
+                    requestedRole: meta["requested_role"]?.stringValue
+                ).rawValue,
                 registration_number: regNoFromMeta
             )
 
@@ -197,32 +197,33 @@ nonisolated struct SupabaseAuthService: AuthService {
             metadata["requested_role"] = AnyJSON.string("VENDOR")
         }
 
+        // 1) Create the auth user with role-intent metadata. Android returns
+        // `EmailConfirmationRequired` for every registration and routes the
+        // user back to login; profile creation is deferred to the first
+        // verified sign-in. Keep the network call inside its own do/catch so
+        // the intentional `AppError.emailConfirmationRequired` below is not
+        // swallowed and rewrapped as a network failure.
+        let receivedSession: Bool
         do {
             let response = try await auth.signUp(
                 email: email,
                 password: password,
                 data: metadata
             )
-
-            // With email confirmation enabled, Supabase returns no session —
-            // the user MUST verify before signing in (Android parity: the UI
-            // shows a "Verify Your Email" dialog and routes back to login).
-            // Entering the main flow without a session would leave every
-            // authenticated call broken, so fail explicitly here.
-            guard response.session != nil else {
-                throw AppError.emailConfirmationRequired
-            }
-
-            return AuthUser(
-                id: response.user.id.uuidString,
-                email: email,
-                role: requestedRole == .vendor ? .pendingVendor : .student
-            )
+            receivedSession = response.session != nil
         } catch let authError as AuthError {
             throw mapAuthError(authError, context: "signUp")
         } catch {
             throw AppError.network(statusCode: -1, message: error.localizedDescription)
         }
+
+        // Supabase only returns a session when email confirmation is
+        // disabled. Android still shows the verification dialog and returns to
+        // login; drop the session so iOS cannot silently enter the main flow.
+        if receivedSession {
+            try? await auth.signOut()
+        }
+        throw AppError.emailConfirmationRequired
     }
 
     func signOut() async throws {

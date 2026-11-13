@@ -92,6 +92,12 @@ final class AppState {
 
     /// Called once at launch (from the splash screen). Restores session and routes.
     func launch() async {
+        // QA/UI-test seam: `-crave-reset-session` clears any persisted
+        // Supabase session so registration/login surfaces are reachable
+        // without depending on the sign-out confirmation UI.
+        if ProcessInfo.processInfo.arguments.contains("-crave-reset-session") {
+            try? await auth.signOut()
+        }
         do {
             if let user = try await auth.restoreSession() {
                 // userMetadata role is client-writable: re-validate against
