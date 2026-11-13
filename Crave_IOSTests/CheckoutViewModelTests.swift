@@ -3,32 +3,64 @@ import XCTest
 
 /// Checkout state-machine tests: payment verification is authoritative, the
 /// cart survives until verification, verify-stage failures re-verify the same
-/// order (never cancel a possibly-captured order), and placement is gated.
+/// order (never cancel a possibly-captured order), and pickup slots follow
+/// Android's four-day / IST-expiry rules.
 @MainActor
 final class CheckoutViewModelTests: XCTestCase {
-    private func makeVMAsync(
+    /// 2026-09-15 12:00 IST (06:30 UTC). Fixed so date/slot logic is stable.
+    private let fixedNow = ISO8601DateFormatter().date(from: "2026-09-15T06:30:00Z")!
+    private let today = "2026-09-15"
+    private var tomorrow: String { "2026-09-16" }
+
+    /// Repository wired to the exact fakes a test configured.
+    private func makeRepository(
+        orders: FakeOrders,
+        payments: FakePayments = FakePayments(),
+        cartRepo: FakeCart = FakeCart()
+    ) -> DefaultAppRepository {
+        DefaultAppRepository(
+            outlets: StubOutlets(), food: StubFood(), cart: cartRepo,
+            orders: orders, notifications: StubNotifications(),
+            payments: payments, admin: StubAdmin(), reviews: FakeReviews()
+        )
+    }
+
+    private func makeVM(
         orders: FakeOrders? = nil,
         payments: FakePayments? = nil,
         cartRepo: FakeCart? = nil,
-        sheet: FakeSheet? = nil
+        sheet: FakeSheet? = nil,
+        slotTimeout: Duration = .seconds(1),
+        preselectSlot: Bool = true
     ) async -> (CheckoutViewModel, FakeOrders, FakePayments, FakeCart, FakeSheet) {
         let set = makeFakeRepositories()
         let resolvedOrders = orders ?? set.orders
         let resolvedPayments = payments ?? set.payments
         let resolvedCart = cartRepo ?? set.cart
         let resolvedSheet = sheet ?? set.sheet
-        let repo = DefaultAppRepository(
-            outlets: StubOutlets(), food: StubFood(), cart: resolvedCart,
-            orders: resolvedOrders, notifications: StubNotifications(),
-            payments: resolvedPayments, admin: StubAdmin()
+        let repo = makeRepository(
+            orders: resolvedOrders,
+            payments: resolvedPayments,
+            cartRepo: resolvedCart
         )
-        let vm = CheckoutViewModel(cart: Fixtures.cart(), repository: repo, sheet: resolvedSheet)
-        await vm.selectSlot(outletId: "outlet-1", slot: Fixtures.slot())
+        let now = fixedNow
+        let vm = CheckoutViewModel(
+            cart: Fixtures.cart(),
+            repository: repo,
+            sheet: resolvedSheet,
+            now: { now },
+            slotTimeout: slotTimeout
+        )
+        // Payment-flow tests need a selectable slot up front; slot-loading
+        // tests must start empty so auto-selection is observable.
+        if preselectSlot {
+            vm.selectSlot(Fixtures.slot(date: today))
+        }
         return (vm, resolvedOrders, resolvedPayments, resolvedCart, resolvedSheet)
     }
 
     func testHappyPathClearsCartOnlyAfterVerification() async {
-        let (vm, orders, payments, cartRepo, sheet) = await makeVMAsync()
+        let (vm, orders, payments, cartRepo, sheet) = await makeVM()
         sheet.result = .success(paymentId: "pay-1", orderId: "rzp-order-1", signature: "sig")
 
         await vm.placeOrder()
@@ -38,12 +70,12 @@ final class CheckoutViewModelTests: XCTestCase {
         }
         XCTAssertEqual(orders.placedOrders.count, 1)
         XCTAssertEqual(payments.verifyCalls.count, 1)
-        XCTAssertEqual(cartRepo.clearedSections, ["outlet-1"], "section cleared exactly once, after verification")
+        XCTAssertEqual(cartRepo.clearCount, 1, "cart cleared exactly once, after verification")
         XCTAssertEqual(cartRepo.pushCount, 1)
     }
 
     func testVerifyTimeoutRetryReverifiesSameOrderWithoutCancelling() async {
-        let (vm, orders, payments, cartRepo, sheet) = await makeVMAsync()
+        let (vm, orders, payments, cartRepo, sheet) = await makeVM()
         sheet.result = .success(paymentId: "pay-1", orderId: "rzp-order-1", signature: "sig")
         payments.verifyFailuresRemaining = 1 // first verify attempt times out
 
@@ -63,11 +95,11 @@ final class CheckoutViewModelTests: XCTestCase {
         XCTAssertTrue(orders.cancelledIds.isEmpty, "must not cancel a possibly-captured order")
         XCTAssertEqual(orders.placedOrders.count, 1, "must not place a second order")
         XCTAssertEqual(payments.verifyCalls.count, 2)
-        XCTAssertEqual(cartRepo.clearedSections, ["outlet-1"])
+        XCTAssertEqual(cartRepo.clearCount, 1)
     }
 
     func testCancelledSheetKeepsOrderAndCart() async {
-        let (vm, orders, _, cartRepo, sheet) = await makeVMAsync()
+        let (vm, orders, _, cartRepo, sheet) = await makeVM()
         sheet.result = .cancelled
 
         await vm.placeOrder()
@@ -79,17 +111,27 @@ final class CheckoutViewModelTests: XCTestCase {
         XCTAssertEqual(cartRepo.clearCount, 0)
     }
 
-    func testPlacementGatedBySlots() async {
+    func testPlacementGatedBySlot() async {
         let repo = makeFakeRepositories().repository
-        let vm = CheckoutViewModel(cart: Fixtures.cart(), repository: repo, sheet: FakeSheet())
-        // No slot selected in any section → cannot place.
-        XCTAssertFalse(vm.canPlaceOrder)
-        await vm.selectSlot(outletId: "outlet-1", slot: Fixtures.slot())
+        let now = fixedNow
+        let vm = CheckoutViewModel(
+            cart: Fixtures.cart(), repository: repo, sheet: FakeSheet(),
+            now: { now }
+        )
+        XCTAssertFalse(vm.canPlaceOrder, "no slot selected yet")
+        vm.selectSlot(Fixtures.slot(date: today))
         XCTAssertTrue(vm.canPlaceOrder)
     }
 
+    func testSlotFromAnotherDateIsRejected() async {
+        let (vm, _, _, _, _) = await makeVM(preselectSlot: false)
+        vm.selectSlot(Fixtures.slot(date: tomorrow))
+        XCTAssertNil(vm.selectedSlot, "a slot from a different date must never be selectable")
+        XCTAssertFalse(vm.canPlaceOrder)
+    }
+
     func testMainButtonReverifiesInsteadOfCancellingPaidOrder() async {
-        let (vm, orders, payments, _, sheet) = await makeVMAsync()
+        let (vm, orders, payments, _, sheet) = await makeVM()
         sheet.result = .success(paymentId: "pay-1", orderId: "rzp-order-1", signature: "sig")
         payments.verifyFailuresRemaining = 1
 
@@ -108,131 +150,31 @@ final class CheckoutViewModelTests: XCTestCase {
         XCTAssertEqual(payments.verifyCalls.count, 2)
     }
 
-    func testMultiOutletSequentialCheckout() async {
-        let set = makeFakeRepositories()
-        let repo = DefaultAppRepository(
-            outlets: StubOutlets(), food: StubFood(), cart: set.cart,
-            orders: set.orders, notifications: StubNotifications(),
-            payments: set.payments, admin: StubAdmin()
-        )
-        var cart = Fixtures.cart()
-        cart.items.append(Fixtures.cartItem(id: "line-2", foodItemId: "food-9", foodName: "Burger", outletId: "outlet-2"))
-        let t = CartMath.totals(for: cart.items)
-        cart.subtotal = t.subtotal
-        cart.tax = t.tax
-        cart.total = t.total
-        XCTAssertEqual(cart.sections.count, 2, "fixture must span two outlets")
-        let vm = CheckoutViewModel(cart: cart, repository: repo, sheet: set.sheet)
-        set.sheet.result = .success(paymentId: "pay-1", orderId: "rzp-order-1", signature: "sig")
-        await vm.selectSlot(outletId: "outlet-1", slot: Fixtures.slot())
-        await vm.selectSlot(outletId: "outlet-2", slot: Fixtures.slot(id: "slot-2", outletId: "outlet-2"))
+    func testCreateFailureKeepsUnpaidOrderAndRetryCancelsIt() async {
+        let payments = FakePayments()
+        payments.createFailureAtAttempt = 1 // first create fails before any sheet
+        let (vm, orders, _, cartRepo, sheet) = await makeVM(payments: payments)
+        sheet.result = .success(paymentId: "pay-1", orderId: "rzp-order-1", signature: "sig")
 
         await vm.placeOrder()
+
+        if case .error(let message) = vm.flowState {
+            XCTAssertTrue(message.contains("Payment setup failed"), message)
+        } else {
+            return XCTFail("expected error, got \(vm.flowState)")
+        }
+        XCTAssertEqual(orders.placedOrders.count, 1, "unpaid order is kept (Android parity)")
+        XCTAssertTrue(orders.cancelledIds.isEmpty)
+        XCTAssertEqual(cartRepo.clearCount, 0)
+
+        await vm.retryAfterError() // cancels the stale order, places + verifies fresh
 
         if case .success = vm.flowState {} else {
             return XCTFail("expected success, got \(vm.flowState)")
         }
-        XCTAssertEqual(vm.completedOrders.count, 2, "both sections verified")
-        XCTAssertEqual(set.orders.placedOrders.count, 2)
-        XCTAssertEqual(set.payments.verifyCalls.count, 2, "one verification per section")
-        XCTAssertTrue(ordersWerePlacedForBothOutlets(set.orders))
-        // Fake orders share one outlet id, so assert per-section clearing by count.
-        XCTAssertEqual(set.cart.clearedSections.count, 2)
-    }
-
-    private func ordersWerePlacedForBothOutlets(_ orders: FakeOrders) -> Bool {
-        orders.placedOrders.count == 2
-    }
-
-    private func makeTwoOutletVM(
-        orders: FakeOrders = FakeOrders(),
-        payments: FakePayments = FakePayments(),
-        cartRepo: FakeCart = FakeCart(),
-        sheet: FakeSheet = FakeSheet()
-    ) async -> (CheckoutViewModel, FakeOrders, FakePayments, FakeCart, FakeSheet) {
-        let repo = DefaultAppRepository(
-            outlets: StubOutlets(), food: StubFood(), cart: cartRepo,
-            orders: orders, notifications: StubNotifications(),
-            payments: payments, admin: StubAdmin()
-        )
-        var cart = Fixtures.cart()
-        cart.items.append(Fixtures.cartItem(id: "line-2", foodItemId: "food-9", foodName: "Burger", outletId: "outlet-2"))
-        let t = CartMath.totals(for: cart.items)
-        cart.subtotal = t.subtotal
-        cart.tax = t.tax
-        cart.total = t.total
-        let vm = CheckoutViewModel(cart: cart, repository: repo, sheet: sheet)
-        await vm.selectSlot(outletId: "outlet-1", slot: Fixtures.slot())
-        await vm.selectSlot(outletId: "outlet-2", slot: Fixtures.slot(id: "slot-2", outletId: "outlet-2"))
-        return (vm, orders, payments, cartRepo, sheet)
-    }
-
-    func testSecondSectionPlacementFailureKeepsVerifiedSection() async {
-        let orders = FakeOrders()
-        orders.placeFailureAtAttempt = 2 // first section verifies, second fails to place
-        let (vm, _, _, cartRepo, sheet) = await makeTwoOutletVM(orders: orders)
-        sheet.result = .success(paymentId: "pay-1", orderId: "rzp-order-1", signature: "sig")
-
-        await vm.placeOrder()
-
-        if case .error = vm.flowState {} else {
-            return XCTFail("expected error, got \(vm.flowState)")
-        }
-        // Section 1 verified (cleared); section 2 never placed so there is
-        // nothing unpaid to compensate.
-        XCTAssertTrue(orders.cancelledIds.isEmpty)
-        XCTAssertEqual(cartRepo.clearedSections, ["outlet-1"])
-        XCTAssertEqual(vm.completedOrders.count, 1)
-        if case .error(let message) = vm.flowState {
-            XCTAssertFalse(message.contains("contact support"), "no orphans, no support copy: \(message)")
-        }
-    }
-
-    func testCreateFailureCompensatesPlacedOrder() async {
-        let orders = FakeOrders()
-        let payments = FakePayments()
-        payments.createFailureAtAttempt = 1 // create fails before any sheet
-        let (vm, _, _, _, sheet) = await makeTwoOutletVM(orders: orders, payments: payments)
-        sheet.result = .success(paymentId: "pay-1", orderId: "rzp-order-1", signature: "sig")
-
-        await vm.placeOrder()
-
-        if case .error = vm.flowState {} else {
-            return XCTFail("expected error, got \(vm.flowState)")
-        }
-        // Pre-payment failure: the placed order is safe to cancel immediately.
         XCTAssertEqual(orders.cancelledIds.count, 1)
-        if case .error(let message) = vm.flowState {
-            XCTAssertFalse(message.contains("contact support"), "compensated, no support copy: \(message)")
-        }
-    }
-
-    func testCompensationFailureSurfacesOrderNumbers() async {
-        let orders = FakeOrders()
-        let payments = FakePayments()
-        payments.createFailureAtAttempt = 1 // pre-payment: safe to compensate…
-        orders.cancelError = AppError.message("cancel RPC down") // …but compensation itself fails
-        let (vm, _, _, _, sheet) = await makeTwoOutletVM(orders: orders, payments: payments)
-        sheet.result = .success(paymentId: "pay-1", orderId: "rzp-order-1", signature: "sig")
-
-        await vm.placeOrder()
-
-        if case .error(let message) = vm.flowState {
-            XCTAssertTrue(message.contains("GAG-TEST-1"), "orphan order number must surface: \(message)")
-            XCTAssertTrue(message.contains("contact support"), "must direct to support: \(message)")
-            XCTAssertTrue(message.contains("create failed"), "original error must not be masked: \(message)")
-        } else {
-            return XCTFail("expected error, got \(vm.flowState)")
-        }
-    }
-
-    func testSelectSlotPersistsBestEffort() async {
-        // FakeCart.setSlot always throws: selection must still record (placement
-        // reads the VM dict, never line slotIds), with no error state change.
-        let (vm, _, _, _, _) = await makeVMAsync()
-        await vm.selectSlot(outletId: "outlet-1", slot: Fixtures.slot())
-        XCTAssertEqual(vm.sections.first?.selectedSlot?.id, "slot-1")
-        XCTAssertTrue(vm.canPlaceOrder)
+        XCTAssertEqual(orders.placedOrders.count, 2)
+        XCTAssertEqual(cartRepo.clearCount, 1)
     }
 
     func testCancelAwaitingPaymentAbandonsHungSheet() async {
@@ -251,16 +193,15 @@ final class CheckoutViewModelTests: XCTestCase {
         let repo = DefaultAppRepository(
             outlets: StubOutlets(), food: StubFood(), cart: FakeCart(),
             orders: orders, notifications: StubNotifications(),
-            payments: FakePayments(), admin: StubAdmin()
+            payments: FakePayments(), admin: StubAdmin(), reviews: FakeReviews()
         )
-        let cart = Cart(outletId: "outlet-1", outletName: "Java Green",
-                        items: [CartItem(id: "l1", foodItemId: "f1", foodName: "Dosa",
-                                         foodImageUrl: nil, outletId: "outlet-1", price: 100,
-                                         quantity: 1, selectedCustomizations: [], isVeg: true,
-                                         specialInstructions: nil)],
-                        subtotal: 100, tax: 5, total: 105, estimatedPrepMinutes: 10)
-        let hungVM = CheckoutViewModel(cart: cart, repository: repo, sheet: HungSheet())
-        await hungVM.selectSlot(outletId: "outlet-1", slot: Fixtures.slot())
+        let now = fixedNow
+        let cart = Fixtures.cart()
+        let hungVM = CheckoutViewModel(
+            cart: cart, repository: repo, sheet: HungSheet(),
+            now: { now }
+        )
+        hungVM.selectSlot(Fixtures.slot(date: today))
         let placing = Task { await hungVM.placeOrder() }
         // Wait until the VM reaches awaitingPayment, then cancel.
         for _ in 0..<200 {
@@ -277,5 +218,92 @@ final class CheckoutViewModelTests: XCTestCase {
             return XCTFail("expected paymentCancelled, got \(hungVM.flowState)")
         }
         XCTAssertTrue(orders.cancelledIds.isEmpty)
+    }
+
+    // MARK: - Pickup dates & slots (Android D1–D4 rules)
+
+    func testFourPickupDatesStartToday() {
+        let options = CheckoutViewModel.dateOptions(now: fixedNow)
+        XCTAssertEqual(options.count, 4)
+        XCTAssertEqual(options.map(\.value), [today, tomorrow, "2026-09-17", "2026-09-18"])
+        XCTAssertEqual(options[0].label, "Today")
+        XCTAssertEqual(options[1].label, "Tomorrow")
+    }
+
+    func testExpiredSlotsAreFilteredForTodayOnly() {
+        let expired = Fixtures.slot(id: "expired", startTime: "11:45", date: today)
+        let valid = Fixtures.slot(id: "valid", startTime: "12:30", date: today)
+        let tomorrowSlot = Fixtures.slot(id: "tomorrow", startTime: "09:00", date: tomorrow)
+
+        let filtered = CheckoutViewModel.validSlots(
+            [expired, valid, tomorrowSlot], date: today, now: fixedNow
+        )
+        XCTAssertEqual(filtered.map(\.id), ["valid"])
+
+        let future = CheckoutViewModel.validSlots(
+            [tomorrowSlot], date: tomorrow, now: fixedNow
+        )
+        XCTAssertEqual(future.map(\.id), ["tomorrow"], "future dates keep early slots")
+    }
+
+    func testDefaultSlotRespectsLeadTimeAndSkipsFull() {
+        let soon = Fixtures.slot(id: "soon", startTime: "12:05", date: today)
+        let full = Fixtures.slot(id: "full", startTime: "12:20", date: today, status: .full)
+        let good = Fixtures.slot(id: "good", startTime: "12:30", date: today)
+        let later = Fixtures.slot(id: "later", startTime: "13:00", date: today)
+
+        let picked = CheckoutViewModel.defaultSlot(
+            in: [soon, full, good, later], date: today, now: fixedNow
+        )
+        XCTAssertEqual(picked?.id, "good")
+    }
+
+    func testLoadSlotsAutoSelectsFirstAvailableSlot() async {
+        let orders = FakeOrders()
+        orders.slotToReturn = Fixtures.slot(id: "auto", startTime: "12:30", date: today)
+        let (vm, _, _, _, _) = await makeVM(orders: orders, preselectSlot: false)
+
+        await vm.retrySlots()
+
+        XCTAssertEqual(vm.slots.map(\.id), ["auto"])
+        XCTAssertEqual(vm.selectedSlot?.id, "auto")
+    }
+
+    func testLoadSlotsDiscardsStaleDateResponse() async {
+        let orders = FakeOrders()
+        orders.slotDelayNanoseconds = 200_000_000
+        orders.slotsByDate = [
+            today: [Fixtures.slot(id: "today-slot", date: today)],
+            tomorrow: [Fixtures.slot(id: "tomorrow-slot", date: tomorrow)],
+        ]
+        let repo = makeRepository(orders: orders)
+        let now = fixedNow
+        let vm = CheckoutViewModel(
+            cart: Fixtures.cart(), repository: repo,
+            sheet: FakeSheet(), now: { now }
+        )
+
+        let first = Task { await vm.loadSlots() }          // today, in flight
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        let second = Task { await vm.selectDate(tomorrow) } // changes selectedDate mid-flight
+        await first.value
+        await second.value
+
+        XCTAssertEqual(vm.selectedDate, tomorrow)
+        XCTAssertEqual(vm.slots.map(\.id), ["tomorrow-slot"], "stale today response must be discarded")
+    }
+
+    func testSlotLoadTimesOutInsteadOfHanging() async {
+        let orders = FakeOrders()
+        orders.slotDelayNanoseconds = 500_000_000
+        orders.slotToReturn = Fixtures.slot(date: today)
+        let (vm, _, _, _, _) = await makeVM(orders: orders, slotTimeout: .milliseconds(50))
+
+        await vm.loadSlots()
+
+        guard case .error(let message) = vm.slotsState else {
+            return XCTFail("expected timeout error, got \(vm.slotsState)")
+        }
+        XCTAssertTrue(message.contains("timed out"), message)
     }
 }

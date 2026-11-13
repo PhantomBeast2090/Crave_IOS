@@ -6,6 +6,7 @@ struct HomeView: View {
     @State private var cartCount = 0
     @State private var unreadCount = 0
     @State private var showSearch = false
+    @State private var showHostelAddressSheet = false
 
     var body: some View {
         Group {
@@ -67,6 +68,11 @@ struct HomeView: View {
         }
         .navigationDestination(isPresented: $showSearch) {
             SearchView()
+        }
+        .sheet(isPresented: $showHostelAddressSheet) {
+            HostelAddressSheet(address: appState.orderingModeStore.hostelAddress) { address in
+                appState.orderingModeStore.setHostelAddress(address)
+            }
         }
     }
 
@@ -139,6 +145,9 @@ struct HomeView: View {
                 .accessibilityIdentifier("homeSearchField")
                 .padding(.horizontal, GagShapes.spacingL)
 
+                orderingModeSection
+                    .padding(.horizontal, GagShapes.spacingL)
+
                 if !appState.isBackendConfigured {
                     GagNotConfiguredBanner()
                         .padding(.horizontal, GagShapes.spacingL)
@@ -167,6 +176,25 @@ struct HomeView: View {
         .background(AppTheme.screenBackground)
     }
     
+    /// Delivery / pickup choice plus the hostel address banner. Mirrors
+    /// Android's Home placement: directly under the search field.
+    private var orderingModeSection: some View {
+        VStack(spacing: GagShapes.spacingS) {
+            DeliveryModeSelector(mode: appState.orderingModeStore.mode) { mode in
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    appState.orderingModeStore.setMode(mode)
+                }
+            }
+
+            if appState.orderingModeStore.mode == .delivery {
+                HostelAddressBanner(address: appState.orderingModeStore.hostelAddress) {
+                    showHostelAddressSheet = true
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+    }
+
     private var heroHeader: some View {
         ZStack(alignment: .bottomLeading) {
             RoundedRectangle(cornerRadius: GagShapes.radiusXXLarge, style: .continuous)

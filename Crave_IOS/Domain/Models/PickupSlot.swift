@@ -33,19 +33,6 @@ nonisolated enum SlotStatus: String, Sendable, Codable, CaseIterable {
     }
 }
 
-/// Review model (outlet or food).
-nonisolated struct Review: Sendable, Hashable, Identifiable {
-    let id: String
-    let userId: String
-    let userName: String
-    let outletId: String?
-    let foodItemId: String?
-    /// 1–5
-    let rating: Int
-    let comment: String?
-    let createdAt: String
-}
-
 /// A favourited food item.
 nonisolated struct Favorite: Sendable, Hashable, Identifiable {
     let foodItemId: String

@@ -17,6 +17,13 @@ struct FoodDetailView: View {
         // `.task` on the outer Group so branch swaps can't cancel the load.
         .task { await setupViewModel() }
         .onDisappear { viewModel?.cancelPendingNavigation() }
+        .cartOutletConflictAlert(
+            isPresented: Binding(
+                get: { viewModel?.pendingConflict != nil },
+                set: { if !$0 { viewModel?.cancelConflict() } }
+            ),
+            onConfirm: { viewModel?.confirmConflict() }
+        )
     }
 
     private func setupViewModel() async {
@@ -49,6 +56,7 @@ struct FoodDetailView: View {
                             .padding(.horizontal, GagShapes.spacingL)
                     }
                     customizationsSection(item, viewModel: viewModel)
+                    reviewsSection(item, viewModel: viewModel)
 
                 case .error(let message):
                     GagErrorView(message: message) {
@@ -226,6 +234,15 @@ struct FoodDetailView: View {
                 }
             }
         }
+    }
+
+    private func reviewsSection(_ item: FoodItem, viewModel: FoodDetailViewModel) -> some View {
+        ReviewsSectionView(
+            rating: item.rating,
+            totalReviews: item.totalReviews,
+            state: viewModel.reviewsState
+        )
+        .padding(.horizontal, GagShapes.spacingL)
     }
 
     private func bottomBar(item: FoodItem, viewModel: FoodDetailViewModel) -> some View {

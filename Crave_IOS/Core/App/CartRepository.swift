@@ -6,8 +6,9 @@ import Foundation
 // - Every mutation syncs to the backend (carts / cart_items /
 //   cart_item_customizations) so the cart survives app restarts and is
 //   visible to `place_order`.
-// - Multi-outlet carts are supported: lines group into outlet sections for
-//   display, per-section slots, and per-section order placement.
+// - A cart belongs to exactly one outlet (Android parity). `addItem` throws
+//   `.differentOutlet` instead of silently mixing outlets; callers show the
+//   "clear cart and add?" confirmation and then call `replaceCart(with:)`.
 
 protocol CartRepository: Sendable {
     /// Stream cart snapshots (emits on every local mutation + backend sync).
@@ -16,22 +17,22 @@ protocol CartRepository: Sendable {
     /// Current snapshot without subscribing.
     func currentCart() async -> Cart?
 
-    /// Outlet id of the current cart's first section, if any.
+    /// Outlet id of the current cart, if any.
     func cartOutletId() async -> String?
 
     /// Pull the backend cart into the local store (call after login).
     func syncFromBackend() async throws
 
-    /// Add an item from any outlet. Lines from different outlets coexist in
-    /// outlet sections — no conflict, no clearing.
+    /// Add an item to the cart. Throws `CartError.differentOutlet` when the
+    /// cart already holds lines from another outlet; the caller must confirm
+    /// and use `replaceCart(with:)` in that case.
     @discardableResult
-    func addItem(
-        foodItem: FoodItem,
-        outletName: String,
-        quantity: Int,
-        customizations: [SelectedCustomization],
-        specialInstructions: String?
-    ) async throws -> Cart
+    func addItem(_ request: CartAddRequest) async throws -> Cart
+
+    /// Clear the current cart, then add this item. Used only after the user
+    /// confirms the "Different outlet — clear cart and add?" prompt.
+    @discardableResult
+    func replaceCart(with request: CartAddRequest) async throws -> Cart
 
     /// Set quantity (<= 0 removes the line).
     @discardableResult
@@ -41,18 +42,8 @@ protocol CartRepository: Sendable {
     @discardableResult
     func removeItem(cartItemId: String) async throws -> Cart
 
-    /// Set a line's pickup slot (stored locally; pushed with the cart).
-    /// Slot validity against the outlet's slots is checked by cart/checkout
-    /// view models; the server re-validates authoritatively at placement.
-    @discardableResult
-    func setSlot(cartItemId: String, slotId: String?) async throws -> Cart
-
     /// Clear local + backend cart.
     func clearCart() async throws
-
-    /// Clear one outlet section (local lines + backend row for that outlet).
-    /// Used after an outlet section's order is verified, keeping siblings.
-    func clearSection(outletId: String) async throws
 
     /// Clear the local store only (sign-out). Never touches the backend —
     /// the server cart belongs to the user and survives sign-out.
@@ -61,6 +52,11 @@ protocol CartRepository: Sendable {
     /// Push the local cart to the backend. Throws on failure — checkout
     /// calls this authoritatively before `place_order`.
     func pushToBackend() async throws
+
+    /// One-time notice produced when a cart persisted under the old
+    /// multi-outlet implementation is collapsed to its most recent outlet.
+    /// Returns nil when there is nothing to tell the user.
+    func takeLegacyCartNotice() async -> String?
 }
 
 // MARK: - Cart Errors
@@ -70,6 +66,7 @@ nonisolated enum CartError: LocalizedError, Sendable, Equatable {
     case unavailable
     case emptyCart
     case notSignedIn
+    case differentOutlet(outletName: String)
 
     var errorDescription: String? {
         switch self {
@@ -81,6 +78,8 @@ nonisolated enum CartError: LocalizedError, Sendable, Equatable {
             return "Your cart is empty."
         case .notSignedIn:
             return "Please sign in to use the cart."
+        case .differentOutlet(let name):
+            return "Your cart already has items from \(name). Clear it first to add this item."
         }
     }
 }
@@ -98,6 +97,27 @@ protocol CartLocalStore: Sendable {
     /// and must never cross actor/Sendable boundaries.
     func observe() -> AsyncStream<Cart?>
     func notifyChanged() async
+}
+
+// MARK: - Snapshot from persisted lines
+
+@MainActor
+enum CartSnapshot {
+    /// Build the single-outlet snapshot from persisted lines. If a cart was
+    /// written while multi-outlet carts existed, the most recently added
+    /// outlet wins; older lines are ignored here (and pruned on sync).
+    static func make(from entities: [CartItemEntity]) -> Cart? {
+        guard let active = entities.max(by: { $0.createdAt < $1.createdAt }) else { return nil }
+        let lines = entities
+            .filter { $0.outletId == active.outletId }
+            .map { $0.toCartItem() }
+        guard !lines.isEmpty else { return nil }
+        return CartMath.snapshot(
+            outletId: active.outletId,
+            outletName: active.outletName,
+            items: lines
+        )
+    }
 }
 
 // MARK: - Cart math (single source of truth, unit-tested)
@@ -124,33 +144,6 @@ nonisolated enum CartMath: Sendable {
             total: t.total,
             estimatedPrepMinutes: items.count * 5
         )
-    }
-
-    /// Group lines into outlet sections (first-seen outlet order), each with
-    /// its own totals. Single-outlet carts yield exactly one section.
-    static func groupedSections(items: [CartItem]) -> [OutletCartSection] {
-        var order: [String] = []
-        var groups: [String: (name: String, items: [CartItem])] = [:]
-        for item in items {
-            if groups[item.outletId] == nil {
-                groups[item.outletId] = (item.outletName, [])
-                order.append(item.outletId)
-            }
-            groups[item.outletId]?.items.append(item)
-        }
-        return order.compactMap { id in
-            guard let group = groups[id] else { return nil }
-            let t = totals(for: group.items)
-            return OutletCartSection(
-                outletId: id,
-                outletName: group.name,
-                items: group.items,
-                subtotal: t.subtotal,
-                tax: t.tax,
-                total: t.total,
-                estimatedPrepMinutes: group.items.count * 5
-            )
-        }
     }
 
     /// Dedup key: same food + same customization options merge quantities.

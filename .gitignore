@@ -1,3 +1,12 @@
 # Xcode user-specific state
 *.xcodeproj/xcuserdata/
 xcuserdata/
+*.xcuserstate
+
+# Build output (keep builds out of the repo: xattrs on this volume break codesign)
+build/
+DerivedData/
+
+# macOS metadata (never bundle these)
+.DS_Store
+._*

@@ -8,7 +8,9 @@ import Observation
 /// - Dish with required variants → `detailItem` (caller navigates to the
 ///   detail screen so the user picks required options).
 /// - Unavailable dish → no-op here (control is disabled).
-/// - Otherwise add base item × 1 → toast. Multi-outlet lines coexist.
+/// - Different outlet → `pendingConflict` is set; callers show the
+///   "Clear cart and add?" alert and call `confirmConflict()`.
+/// - Otherwise add base item × 1 → toast.
 @MainActor
 @Observable
 final class QuickAddHelper {
@@ -17,6 +19,9 @@ final class QuickAddHelper {
     /// Set when the dish requires detail-screen customization first.
     var detailItem: FoodItem?
     private(set) var errorMessage: String?
+    /// Add request waiting on the outlet-conflict confirmation.
+    private(set) var pendingConflict: CartAddRequest?
+    private(set) var isAdding = false
 
     private let repository: CartRepository
     private var toastTask: Task<Void, Never>?
@@ -27,31 +32,61 @@ final class QuickAddHelper {
 
     func quickAdd(_ item: FoodItem) {
         errorMessage = nil
-        guard item.isAvailable else { return }
+        guard item.isAvailable, !isAdding else { return }
         if item.customizations.contains(where: { $0.isRequired }) {
             detailItem = item
             return
         }
-        Task {
-            do {
-                _ = try await repository.addItem(
-                    foodItem: item,
-                    outletName: item.outletName,
-                    quantity: 1,
-                    customizations: [],
-                    specialInstructions: nil
-                )
-                showToast("Added \(item.name) to cart")
-            } catch is CancellationError {
-            } catch {
-                errorMessage = error.localizedDescription
+        let request = CartAddRequest(
+            foodItem: item,
+            outletName: item.outletName
+        )
+        Task { [weak self] in await self?.perform(request) }
+    }
+
+    /// User confirmed clearing the existing outlet's cart.
+    func confirmConflict() {
+        guard let request = pendingConflict, !isAdding else { return }
+        clearConflict()
+        Task { [weak self] in
+            guard let self else { return }
+            self.isAdding = true
+            defer { self.isAdding = false }
+            let outcome = await CartAddFlow.confirmReplace(request, repository: self.repository)
+            if case .added = outcome {
+                self.showToast("Cleared cart and added \(request.foodItem.name)")
+            } else if case .failed(let message) = outcome {
+                self.errorMessage = message
             }
         }
+    }
+
+    func cancelConflict() {
+        clearConflict()
     }
 
     func consumeDetailItem() -> FoodItem? {
         defer { detailItem = nil }
         return detailItem
+    }
+
+    private func perform(_ request: CartAddRequest) async {
+        isAdding = true
+        defer { isAdding = false }
+        switch await CartAddFlow.request(request, repository: repository) {
+        case .added:
+            showToast("Added \(request.foodItem.name) to cart")
+        case .conflict:
+            pendingConflict = request
+        case .cancelled:
+            break
+        case .failed(let message):
+            errorMessage = message
+        }
+    }
+
+    private func clearConflict() {
+        pendingConflict = nil
     }
 
     private func showToast(_ message: String) {

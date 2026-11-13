@@ -60,6 +60,7 @@ struct FavoritesView: View {
                     .padding(.bottom, 90)
             }
         }
+        .quickAddConflictAlert(quickAdd)
     }
 
     private var detailBinding: Binding<FoodItem?> {

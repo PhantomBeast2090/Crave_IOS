@@ -21,7 +21,7 @@ final class CategoryResultsViewModelTests: XCTestCase {
         let repo = DefaultAppRepository(
             outlets: StubOutlets(), food: food, cart: FakeCart(),
             orders: FakeOrders(), notifications: StubNotifications(),
-            payments: FakePayments(), admin: StubAdmin()
+            payments: FakePayments(), admin: StubAdmin(), reviews: FakeReviews()
         )
         let category = FoodCategory(id: "cat-1", name: "Biryani", emoji: "", imageUrl: nil)
         return (CategoryResultsViewModel(category: category, repository: repo), food)
@@ -103,7 +103,7 @@ final class CategoryResultsViewModelTests: XCTestCase {
         let repo = DefaultAppRepository(
             outlets: StubOutlets(), food: food, cart: FakeCart(),
             orders: FakeOrders(), notifications: StubNotifications(),
-            payments: FakePayments(), admin: StubAdmin()
+            payments: FakePayments(), admin: StubAdmin(), reviews: FakeReviews()
         )
         let vm = CategoryResultsViewModel(
             category: FoodCategory(id: "c", name: "Biryani", emoji: "", imageUrl: nil),

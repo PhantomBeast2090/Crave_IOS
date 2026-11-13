@@ -13,9 +13,15 @@ final class FoodDetailViewModel {
     }
     
     private(set) var state: State = .idle
+    /// Inline reviews section. Kept separate from `state` so a reviews failure
+    /// never hides a successfully loaded dish (Android parity).
+    private(set) var reviewsState: ReviewsState = .idle
     private let repository: AppRepository
     let foodId: String
-    
+
+    /// Android shows the first 20 reviews on food detail (no "see all").
+    static let reviewLimit = 20
+
     init(foodId: String, repository: AppRepository) {
         self.foodId = foodId
         self.repository = repository
@@ -28,12 +34,33 @@ final class FoodDetailViewModel {
         do {
             let item = try await repository.food.getFoodById(foodId)
             state = .loaded(item)
+            // Non-fatal: the dish is already visible while reviews load.
+            await loadReviews()
         } catch is CancellationError {
             // Task was cancelled (e.g. view re-rendered mid-load).
             // Reset so a retry can run; never surface this as an error.
             state = .idle
         } catch {
             state = .error(message: error.localizedDescription)
+        }
+    }
+
+    /// Visible reviews only — the RPC filters `is_visible` server-side.
+    func loadReviews() async {
+        reviewsState = .loading
+        do {
+            let page = try await repository.reviews.getFoodReviews(
+                foodItemId: foodId,
+                limit: Self.reviewLimit,
+                offset: 0
+            )
+            reviewsState = .loaded(page.reviews.map(\.display))
+        } catch is CancellationError {
+            reviewsState = .idle
+        } catch {
+            // Never block the dish on reviews (Android: "Reviews are
+            // temporarily unavailable.").
+            reviewsState = .error(message: "Reviews are temporarily unavailable.")
         }
     }
     
@@ -71,6 +98,8 @@ final class FoodDetailViewModel {
     var addError: String?
     var isAdding = false
     var navigateToCart = false
+    /// Add request waiting on the outlet-conflict confirmation.
+    private(set) var pendingConflict: CartAddRequest?
     private var toastTask: Task<Void, Never>?
 
     func selected(for variantId: String) -> [CustomizationOption] {
@@ -127,25 +156,58 @@ final class FoodDetailViewModel {
 
     func addToCart(_ item: FoodItem) {
         guard canAddToCart(item), !isAdding else { return }
-        isAdding = true
-        addError = nil
+        let request = CartAddRequest(
+            foodItem: item,
+            outletName: item.outletName,
+            quantity: quantity,
+            customizations: selectedCustomizations(item),
+            specialInstructions: nil
+        )
         Task { [weak self] in
             guard let self else { return }
+            self.isAdding = true
             defer { self.isAdding = false }
-            do {
-                _ = try await self.repository.cart.addItem(
-                    foodItem: item,
-                    outletName: item.outletName,
-                    quantity: self.quantity,
-                    customizations: self.selectedCustomizations(item),
-                    specialInstructions: nil
-                )
+            switch await CartAddFlow.request(request, repository: self.repository.cart) {
+            case .added:
                 self.schedulePostAdd()
-            } catch is CancellationError {
-            } catch {
-                self.addError = error.localizedDescription
+            case .conflict:
+                self.pendingConflict = request
+            case .cancelled:
+                break
+            case .failed(let message):
+                self.addError = message
             }
         }
+    }
+
+    /// User confirmed clearing the existing outlet's cart.
+    func confirmConflict() {
+        guard let request = pendingConflict, !isAdding else { return }
+        clearConflict()
+        Task { [weak self] in
+            guard let self else { return }
+            self.isAdding = true
+            defer { self.isAdding = false }
+            switch await CartAddFlow.confirmReplace(request, repository: self.repository.cart) {
+            case .added:
+                self.schedulePostAdd()
+            case .cancelled:
+                break
+            case .failed(let message):
+                self.addError = message
+            case .conflict:
+                // `replaceCart` clears first, so a second conflict can't occur.
+                self.pendingConflict = request
+            }
+        }
+    }
+
+    func cancelConflict() {
+        clearConflict()
+    }
+
+    private func clearConflict() {
+        pendingConflict = nil
     }
 
     /// Cancel a pending toast→Cart navigation (view disappeared). Prevents a

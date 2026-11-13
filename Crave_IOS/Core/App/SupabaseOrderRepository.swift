@@ -186,29 +186,17 @@ final class SupabaseOrderRepository: OrderRepository, Sendable {
         return id
     }
 
-    func backendCartId(forOutlet outletId: String) async throws -> String {
-        guard let uid = userId else { throw CartError.notSignedIn }
-        struct CartIdRow: Decodable, Sendable {
-            let id: String
-            let outletId: String?
-            enum CodingKeys: String, CodingKey { case id; case outletId = "outlet_id" }
-        }
-        let rows: [CartIdRow] = (try? await client.from("carts")
-            .select("id,outlet_id")
-            .eq("user_id", value: uid)
-            .order("updated_at", ascending: false)
-            .execute()
-            .value) ?? []
-        // Prefer the outlet's row; fall back to the newest row (legacy
-        // single-cart backends) so single-outlet flow is unchanged.
-        if let match = rows.first(where: { $0.outletId == outletId }) {
-            return match.id
-        }
-        guard let id = rows.first?.id else { throw CartError.emptyCart }
-        return id
-    }
-
-    func placeOrder(cartId: String, pickupSlotId: String, paymentMethod: PaymentMethod) async throws -> Order {
+    func placeOrder(
+        cartId: String,
+        pickupSlotId: String,
+        paymentMethod: PaymentMethod,
+        specialInstructions: String?
+    ) async throws -> Order {
+        // The live `place_order(p_cart_id, p_pickup_slot_id, p_payment_method)`
+        // has no instruction parameter (verified: an extra param returns
+        // PGRST202). Android's SupabaseOrderRepository also accepts and drops
+        // this value. The delivery preference stays client-side until the
+        // backend contract gains support; no fake column/param is invented.
         let orderId: String
         do {
             orderId = try await client

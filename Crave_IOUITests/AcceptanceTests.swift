@@ -164,7 +164,7 @@ final class CraveAcceptanceTests: XCTestCase {
     func test01_onboardingAndAuthSurfaces() {
         launch(appearance: "light")
         // A restored session lands straight on Home — verify that too.
-        if app.tabBars.buttons["Home"].waitForExistence(timeout: 15) {
+        if app.tabBars.buttons["Discover"].waitForExistence(timeout: 15) {
             shoot("01-home-authenticated-light")
             assertLightScreen("home in light mode")
             return
@@ -433,7 +433,7 @@ final class CraveAcceptanceTests: XCTestCase {
         }
         try signInIfNeeded(email, password)
 
-        let tabs = ["Home", "Orders", "Favorites", "Alerts", "Profile"]
+        let tabs = ["Discover", "Explore", "Orders", "Cart", "Profile"]
         for tab in tabs {
             app.tabBars.buttons[tab].tap()
             _ = app.navigationBars.element.waitForExistence(timeout: 20)
@@ -442,7 +442,7 @@ final class CraveAcceptanceTests: XCTestCase {
         assertDarkScreen("tab walkthrough must stay dark")
 
         // Search (opened from the Home header field, like Android).
-        app.tabBars.buttons["Home"].tap()
+        app.tabBars.buttons["Discover"].tap()
         if app.buttons["homeSearchField"].waitForExistence(timeout: 20) {
             app.buttons["homeSearchField"].tap()
             _ = app.navigationBars.element.waitForExistence(timeout: 10)
@@ -451,7 +451,7 @@ final class CraveAcceptanceTests: XCTestCase {
         }
 
         // Deep screens in dark mode.
-        app.tabBars.buttons["Home"].tap()
+        app.tabBars.buttons["Discover"].tap()
         let outlets = app.buttons.matching(identifier: "outletCard")
         if outlets.element.waitForExistence(timeout: 60) {
             outlets.allElementsBoundByIndex[0].tap()
@@ -471,7 +471,7 @@ final class CraveAcceptanceTests: XCTestCase {
     // MARK: - Shared auth helper
     /// Signs out when a session is active, so auth UX can be exercised.
     private func signOutIfNeeded() {
-        guard app.tabBars.buttons["Home"].waitForExistence(timeout: 10) else { return }
+        guard app.tabBars.buttons["Discover"].waitForExistence(timeout: 10) else { return }
         app.tabBars.buttons["Profile"].tap()
         guard app.buttons["Sign Out"].waitForExistence(timeout: 15) else { return }
         app.buttons["Sign Out"].tap()
@@ -483,7 +483,7 @@ final class CraveAcceptanceTests: XCTestCase {
 
     /// Signs in with a confirmed account, or reuses the existing session.
     private func signInIfNeeded(_ email: String, _ password: String) throws {
-        if app.tabBars.buttons["Home"].waitForExistence(timeout: 10) { return } // already in
+        if app.tabBars.buttons["Discover"].waitForExistence(timeout: 10) { return } // already in
         passOnboardingIfNeeded()
         let emailField = app.textFields["loginEmail"]
         guard emailField.waitForExistence(timeout: 15) else {
@@ -496,7 +496,7 @@ final class CraveAcceptanceTests: XCTestCase {
         passField.tap()
         passField.typeText(password)
         app.buttons["signInButton"].tap()
-        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 45),
+        XCTAssertTrue(app.tabBars.buttons["Discover"].waitForExistence(timeout: 45),
                       "sign-in with confirmed account must reach Home")
     }
 }

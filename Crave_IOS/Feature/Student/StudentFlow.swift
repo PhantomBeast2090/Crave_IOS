@@ -1,31 +1,30 @@
 import SwiftUI
 
 /// Student main flow — TabView root with per-tab navigation stacks.
-/// Tabs mirror Android's bottom nav exactly (Home, Orders, Favorites,
-/// Alerts, Profile) so iOS never overflows into a "More" tab. Search opens
-/// from the Home header's search field, like Android.
+/// Tabs mirror Android's Orbit bottom nav exactly: Discover · Explore ·
+/// Orders · Cart · Profile. Favorites and Notifications are secondary
+/// destinations (Profile / Home toolbar), as on Android, so iOS never
+/// overflows into a "More" tab.
 struct StudentFlow: View {
     @Environment(AppState.self) private var appState
     @State private var selection = 0
-    @State private var unreadCount = 0
 
     var body: some View {
         TabView(selection: $selection) {
             NavigationStack { HomeView() }
-                .tabItem { Label("Home", systemImage: "house") }
+                .tabItem { Label("Discover", systemImage: "house") }
                 .tag(0)
 
-            NavigationStack { OrderHistoryView() }
-                .tabItem { Label("Orders", systemImage: "list.bullet.rectangle") }
+            NavigationStack { ExploreView() }
+                .tabItem { Label("Explore", systemImage: "safari") }
                 .tag(1)
 
-            NavigationStack { FavoritesView() }
-                .tabItem { Label("Favorites", systemImage: "heart") }
+            NavigationStack { OrderHistoryView() }
+                .tabItem { Label("Orders", systemImage: "receipt") }
                 .tag(2)
 
-            NavigationStack { NotificationsView() }
-                .tabItem { Label("Alerts", systemImage: "bell") }
-                .badge(unreadCount)
+            NavigationStack { CartView() }
+                .tabItem { Label("Cart", systemImage: "cart") }
                 .tag(3)
 
             NavigationStack { ProfileView() }
@@ -33,20 +32,6 @@ struct StudentFlow: View {
                 .tag(4)
         }
         .tint(GagColors.brandOrange)
-        .task { await refreshBadges() }
-        .onChange(of: selection) { _, _ in
-            Task { await refreshBadges() }
-        }
-    }
-
-    private func refreshBadges() async {
-        let enabled = UserDefaults.standard.object(forKey: "notificationsEnabled") as? Bool ?? true
-        guard enabled else {
-            unreadCount = 0
-            return
-        }
-        unreadCount = (try? await appState.repository.notifications.refreshNotifications())?
-            .filter { !$0.isRead }.count ?? 0
     }
 }
 

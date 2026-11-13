@@ -18,12 +18,14 @@ nonisolated enum UserRole: String, Sendable, Codable, CaseIterable {
     case student = "STUDENT"
     case vendor = "VENDOR"
     case admin = "ADMIN"
+    case pendingVendor = "PENDING_VENDOR"
 
     init(fromString raw: String) {
         switch raw.uppercased() {
         case "STUDENT": self = .student
         case "VENDOR": self = .vendor
         case "ADMIN": self = .admin
+        case "PENDING_VENDOR": self = .pendingVendor
         default: self = .student
         }
     }

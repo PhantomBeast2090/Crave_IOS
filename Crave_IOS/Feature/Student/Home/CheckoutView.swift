@@ -7,6 +7,7 @@ struct CheckoutView: View {
     @State private var showTracking = false
     @State private var showQR = false
     @State private var successOrder: Order?
+    @State private var showHostelAddressSheet = false
 
     let cart: Cart
 
@@ -50,7 +51,9 @@ struct CheckoutView: View {
         let vm = CheckoutViewModel(
             cart: cart,
             repository: appState.repository,
-            userEmail: appState.currentUser?.email
+            userEmail: appState.currentUser?.email,
+            orderingMode: appState.orderingModeStore.mode,
+            hostelAddress: appState.orderingModeStore.hostelAddress
         )
         self.viewModel = vm
         await vm.loadSlots()
@@ -59,9 +62,9 @@ struct CheckoutView: View {
     @ViewBuilder
     private func checkoutContent(viewModel: CheckoutViewModel) -> some View {
         switch viewModel.flowState {
-        case .success:
-            confirmationContent(orders: viewModel.completedOrders)
-                .sensoryFeedback(.success, trigger: viewModel.completedOrders.count)
+        case .success(let order):
+            confirmationContent(order: order)
+                .sensoryFeedback(.success, trigger: order.id)
         default:
             checkoutForm(viewModel: viewModel)
         }
@@ -73,11 +76,11 @@ struct CheckoutView: View {
     private func checkoutForm(viewModel: CheckoutViewModel) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: GagShapes.spacingL) {
-                ForEach(viewModel.sections) { section in
-                    sectionCard(section, viewModel: viewModel)
-                }
+                orderCard
+                fulfillmentSection(viewModel: viewModel)
+                instructionsSection(viewModel: viewModel)
                 orderTotalsSection
-                paymentMethodSection(viewModel: viewModel)
+                paymentMethodSection
                 flowStatusSection(viewModel: viewModel)
 
                 let placing: Bool = {
@@ -86,26 +89,51 @@ struct CheckoutView: View {
                     if case .awaitingPayment = viewModel.flowState { return true }
                     return false
                 }()
-                let missingSlots = viewModel.sections.contains { $0.selectedSlot == nil }
                 GagButton(
-                    title: missingSlots ? "Select a Pickup Slot for Each Outlet" : "Place Order",
+                    title: viewModel.placeOrderButtonTitle,
                     isLoading: placing,
-                    isEnabled: viewModel.canPlaceOrder,
+                    // Delivery without an address keeps the button tappable so
+                    // it can open the address sheet (Android's identical CTA is
+                    // a disabled dead-end; deliberate iOS fix).
+                    isEnabled: viewModel.needsHostelAddress || viewModel.canPlaceOrder,
                     accessibilityIdentifier: "placeOrderButton",
-                    action: { Task { await viewModel.placeOrder() } }
+                    action: {
+                        if viewModel.needsHostelAddress {
+                            showHostelAddressSheet = true
+                        } else {
+                            Task { await viewModel.placeOrder() }
+                        }
+                    }
                 )
             }
             .padding(GagShapes.spacingL)
         }
+        .sheet(isPresented: $showHostelAddressSheet) {
+            HostelAddressSheet(address: appState.orderingModeStore.hostelAddress) { address in
+                appState.orderingModeStore.setHostelAddress(address)
+                viewModel.updateHostelAddress(address)
+            }
+        }
+        .onChange(of: appState.orderingModeStore.mode) { _, newMode in
+            viewModel.updateOrderingMode(newMode)
+        }
+        .onChange(of: appState.orderingModeStore.hostelAddress) { _, newAddress in
+            viewModel.updateHostelAddress(newAddress)
+        }
     }
 
-    private func sectionCard(_ section: CheckoutViewModel.CheckoutSection, viewModel: CheckoutViewModel) -> some View {
+    private var orderCard: some View {
         VStack(alignment: .leading, spacing: GagShapes.spacingS) {
-            Text(section.outletName)
-                .font(GagTypography.titleSmall)
-                .foregroundStyle(GagColors.onSurface)
+            HStack(spacing: GagShapes.spacingS) {
+                Image(systemName: "storefront")
+                    .font(.system(size: 14))
+                    .foregroundStyle(GagColors.brandOrange)
+                Text(cart.outletName.isEmpty ? "Outlet" : cart.outletName)
+                    .font(GagTypography.titleSmall)
+                    .foregroundStyle(GagColors.onSurface)
+            }
 
-            ForEach(section.items) { item in
+            ForEach(cart.items) { item in
                 HStack {
                     Text("\(item.foodName) × \(item.quantity)")
                         .font(GagTypography.bodyMedium)
@@ -123,21 +151,144 @@ struct CheckoutView: View {
             }
 
             Divider()
-            SummaryRow(label: "Subtotal", value: section.subtotal)
-
-            Text("Pickup Slot · \(section.outletName)")
-                .font(GagTypography.labelMedium)
-                .foregroundStyle(GagColors.onSurfaceVariant)
-                .padding(.top, GagShapes.spacingS)
-
-            sectionSlots(section, viewModel: viewModel)
+            SummaryRow(label: "Subtotal", value: cart.subtotal)
         }
         .gagCard()
     }
 
+    private func fulfillmentSection(viewModel: CheckoutViewModel) -> some View {
+        VStack(alignment: .leading, spacing: GagShapes.spacingM) {
+            Text(viewModel.isDelivery ? "Delivery Details" : "Pickup Slot")
+                .font(GagTypography.titleSmall)
+                .foregroundStyle(GagColors.onSurface)
+
+            if viewModel.isDelivery {
+                hostelAddressRow(viewModel: viewModel)
+
+                Text("Delivery time")
+                    .font(GagTypography.labelMedium)
+                    .foregroundStyle(GagColors.onSurfaceVariant)
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: GagShapes.spacingS) {
+                    ForEach(viewModel.availableDates) { option in
+                        dateChip(option, viewModel: viewModel)
+                    }
+                }
+            }
+
+            slotsStateView(viewModel: viewModel)
+        }
+        .gagCard()
+    }
+
+    /// Delivery address summary inside checkout. Tapping Add/Change opens the
+    /// same sheet used by Home and Outlet detail.
+    private func hostelAddressRow(viewModel: CheckoutViewModel) -> some View {
+        HStack(spacing: GagShapes.spacingM) {
+            Image(systemName: "house.fill")
+                .font(.system(size: 17))
+                .foregroundStyle(GagColors.brandOrange)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Deliver to hostel")
+                    .font(GagTypography.labelSmall)
+                    .foregroundStyle(GagColors.onSurfaceVariant)
+
+                Text(
+                    viewModel.hostelAddress.isComplete
+                        ? viewModel.hostelAddress.displaySummary
+                        : "Add hostel address"
+                )
+                .font(GagTypography.labelLarge)
+                .fontWeight(.semibold)
+                .foregroundStyle(
+                    viewModel.hostelAddress.isComplete
+                        ? GagColors.onSurface
+                        : GagColors.brandOrange
+                )
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+
+            Spacer(minLength: 0)
+
+            Button(viewModel.hostelAddress.isComplete ? "Change" : "Add") {
+                showHostelAddressSheet = true
+            }
+            .font(GagTypography.labelMedium)
+            .fontWeight(.semibold)
+            .foregroundStyle(GagColors.brandOrange)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+            .accessibilityIdentifier("checkoutHostelAddressAction")
+        }
+        .padding(GagShapes.spacingM)
+        .background(GagColors.surfaceVariant)
+        .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
+    }
+
+    /// Android's `03 · Special instructions` section.
+    private func instructionsSection(viewModel: CheckoutViewModel) -> some View {
+        VStack(alignment: .leading, spacing: GagShapes.spacingM) {
+            Text("Special Instructions")
+                .font(GagTypography.titleSmall)
+                .foregroundStyle(GagColors.onSurface)
+
+            TextField(
+                "e.g. Less spice, extra sauce…",
+                text: Binding(
+                    get: { viewModel.specialInstructions },
+                    set: { viewModel.specialInstructions = $0 }
+                ),
+                axis: .vertical
+            )
+            .lineLimit(3...3)
+            .font(GagTypography.bodyLarge)
+            .foregroundStyle(GagColors.onSurface)
+            .padding(GagShapes.spacingM)
+            .frame(minHeight: 84, alignment: .topLeading)
+            .background(GagColors.surfaceVariant)
+            .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
+            .overlay(
+                GagShapes.cornerRadius(GagShapes.radiusLarge)
+                    .stroke(GagColors.outlineVariant, lineWidth: 1)
+            )
+            .accessibilityIdentifier("specialInstructionsField")
+            .accessibilityLabel("Special instructions, optional")
+        }
+        .gagCard()
+    }
+
+    private func dateChip(_ option: CheckoutViewModel.PickupDateOption, viewModel: CheckoutViewModel) -> some View {
+        let isSelected = viewModel.selectedDate == option.value
+        return Button {
+            Task { await viewModel.selectDate(option.value) }
+        } label: {
+            Text(option.label)
+                .font(GagTypography.labelLarge)
+                .foregroundStyle(isSelected ? Color.white : GagColors.onSurface)
+                .padding(.horizontal, GagShapes.spacingM)
+                .padding(.vertical, GagShapes.spacingS)
+                .background(isSelected ? GagColors.brandOrange : GagColors.surfaceVariant)
+                .clipShape(GagShapes.cornerRadius(GagShapes.radiusPill))
+                .overlay(
+                    GagShapes.cornerRadius(GagShapes.radiusPill)
+                        .stroke(isSelected ? GagColors.brandOrange : GagColors.outlineVariant, lineWidth: 1)
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("pickupDateChip")
+        .accessibilityLabel(option.label)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
     @ViewBuilder
-    private func sectionSlots(_ section: CheckoutViewModel.CheckoutSection, viewModel: CheckoutViewModel) -> some View {
-        switch section.slotsState {
+    private func slotsStateView(viewModel: CheckoutViewModel) -> some View {
+        switch viewModel.slotsState {
         case .idle, .loading:
             HStack {
                 ProgressView()
@@ -151,43 +302,50 @@ struct CheckoutView: View {
 
         case .empty:
             VStack(spacing: GagShapes.spacingS) {
-                Text("No pickup slots available for this outlet today.")
+                Text(emptySlotsMessage(viewModel: viewModel))
                     .font(GagTypography.bodyMedium)
                     .foregroundStyle(GagColors.onSurfaceVariant)
+                    .multilineTextAlignment(.center)
                 Button("Check Again") {
-                    Task { await viewModel.retrySlots(outletId: section.outletId) }
+                    Task { await viewModel.retrySlots() }
                 }
                 .font(GagTypography.labelLarge)
                 .foregroundStyle(GagColors.brandOrange)
             }
+            .frame(maxWidth: .infinity)
 
         case .error(let message):
             VStack(spacing: GagShapes.spacingS) {
                 Text(message)
                     .font(GagTypography.bodyMedium)
                     .foregroundStyle(GagColors.error)
+                    .multilineTextAlignment(.center)
                 Button("Retry") {
-                    Task { await viewModel.retrySlots(outletId: section.outletId) }
+                    Task { await viewModel.retrySlots() }
                 }
                 .font(GagTypography.labelLarge)
                 .foregroundStyle(GagColors.brandOrange)
             }
+            .frame(maxWidth: .infinity)
 
         case .loaded(let slots):
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150))], spacing: GagShapes.spacingS) {
                 ForEach(slots) { slot in
                     PickupSlotRow(
                         slot: slot,
-                        isSelected: section.selectedSlot?.id == slot.id,
-                        action: {
-                            if slot.isSelectable {
-                                Task { await viewModel.selectSlot(outletId: section.outletId, slot: slot) }
-                            }
-                        }
+                        isSelected: viewModel.selectedSlot?.id == slot.id,
+                        action: { viewModel.selectSlot(slot) }
                     )
                 }
             }
         }
+    }
+
+    private func emptySlotsMessage(viewModel: CheckoutViewModel) -> String {
+        let isToday = viewModel.selectedDate == viewModel.availableDates.first?.value
+        return isToday
+            ? "No more pickup slots available today. Try selecting another date."
+            : "No pickup slots available for this date. Try another date."
     }
 
     private var orderTotalsSection: some View {
@@ -204,7 +362,7 @@ struct CheckoutView: View {
         .gagCard()
     }
 
-    private func paymentMethodSection(viewModel: CheckoutViewModel) -> some View {
+    private var paymentMethodSection: some View {
         VStack(alignment: .leading, spacing: GagShapes.spacingM) {
             Text("Payment Method")
                 .font(GagTypography.titleSmall)
@@ -244,6 +402,7 @@ struct CheckoutView: View {
                 Text(message)
                     .font(GagTypography.labelMedium)
                     .foregroundStyle(GagColors.error)
+                    .multilineTextAlignment(.center)
                 Button("Try Again") {
                     Task { await viewModel.retryAfterError() }
                 }
@@ -255,6 +414,7 @@ struct CheckoutView: View {
                 Text("Payment was cancelled. Your order is kept and your cart is intact — you can retry payment.")
                     .font(GagTypography.labelMedium)
                     .foregroundStyle(GagColors.amber)
+                    .multilineTextAlignment(.center)
                 Button("Retry Payment") {
                     Task { await viewModel.retryAfterError() }
                 }
@@ -295,57 +455,55 @@ struct CheckoutView: View {
 
     // MARK: - Confirmation (mirrors Android OrderConfirmation)
 
-    private func confirmationContent(orders: [Order]) -> some View {
+    private func confirmationContent(order: Order) -> some View {
         ScrollView {
             VStack(spacing: GagShapes.spacingL) {
                 VStack(spacing: GagShapes.spacingM) {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 64))
                         .foregroundStyle(GagColors.success)
-                    Text(orders.count > 1 ? "Orders Placed!" : "Order Placed!")
+                    Text("Order Placed!")
                         .font(GagTypography.titleLarge)
                         .foregroundStyle(GagColors.onSurface)
-                    Text("Campus Checkout · \(orders.count) order" + (orders.count == 1 ? "" : "s"))
+                    Text("Campus Checkout")
                         .font(GagTypography.titleMedium)
                         .foregroundStyle(GagColors.brandOrange)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.top, GagShapes.spacingXL)
 
-                ForEach(orders) { order in
-                    VStack(alignment: .leading, spacing: GagShapes.spacingS) {
-                        Text(order.outletName)
-                            .font(GagTypography.titleSmall)
-                            .foregroundStyle(GagColors.onSurface)
-                        Text("Order \(order.orderNumber)")
-                            .font(GagTypography.labelMedium)
-                            .foregroundStyle(GagColors.brandOrange)
-                        if let slot = order.pickupSlot {
-                            confirmationRow("Pickup", slot.displayTime)
-                        }
-                        confirmationRow("Total", Formatters.price(order.total))
-                        confirmationRow("Payment", order.paymentMethod.displayName)
-                        confirmationRow("Status", order.status.displayName)
-
-                        HStack(spacing: GagShapes.spacingM) {
-                            Button("Track") {
-                                successOrder = order
-                                showTracking = true
-                            }
-                            .font(GagTypography.labelLarge)
-                            .foregroundStyle(GagColors.brandOrange)
-                            Spacer()
-                            Button("Pickup QR") {
-                                successOrder = order
-                                showQR = true
-                            }
-                            .font(GagTypography.labelLarge)
-                            .foregroundStyle(GagColors.brandOrange)
-                        }
-                        .padding(.top, GagShapes.spacingS)
+                VStack(alignment: .leading, spacing: GagShapes.spacingS) {
+                    Text(order.outletName)
+                        .font(GagTypography.titleSmall)
+                        .foregroundStyle(GagColors.onSurface)
+                    Text("Order \(order.orderNumber)")
+                        .font(GagTypography.labelMedium)
+                        .foregroundStyle(GagColors.brandOrange)
+                    if let slot = order.pickupSlot {
+                        confirmationRow("Pickup", slot.displayTime)
                     }
-                    .gagCard()
+                    confirmationRow("Total", Formatters.price(order.total))
+                    confirmationRow("Payment", order.paymentMethod.displayName)
+                    confirmationRow("Status", order.status.displayName)
+
+                    HStack(spacing: GagShapes.spacingM) {
+                        Button("Track") {
+                            successOrder = order
+                            showTracking = true
+                        }
+                        .font(GagTypography.labelLarge)
+                        .foregroundStyle(GagColors.brandOrange)
+                        Spacer()
+                        Button("Pickup QR") {
+                            successOrder = order
+                            showQR = true
+                        }
+                        .font(GagTypography.labelLarge)
+                        .foregroundStyle(GagColors.brandOrange)
+                    }
+                    .padding(.top, GagShapes.spacingS)
                 }
+                .gagCard()
 
                 Text("You'll receive a notification when it's ready for pickup.")
                     .font(GagTypography.bodyMedium)

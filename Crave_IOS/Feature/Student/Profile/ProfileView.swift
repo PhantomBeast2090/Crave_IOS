@@ -73,6 +73,7 @@ struct ProfileView: View {
             }
 
             Section("App") {
+                NavigationLink { NotificationsView() } label: { menuRow("bell", "Notifications") }
                 NavigationLink { SettingsView() } label: { menuRow("gearshape", "Settings") }
                 NavigationLink { HelpView() } label: { menuRow("questionmark.circle", "Help & Support") }
             }

@@ -28,16 +28,22 @@ struct VendorFlow: View {
                 .tabItem { Label("Analytics", systemImage: "chart.bar") }
                 .tag(4)
 
+            NavigationStack { VendorReviewsView() }
+                .tabItem { Label("Reviews", systemImage: "star.bubble") }
+                .tag(5)
+
             NavigationStack {
                 List {
+                    Section("Vendor") {
+                        NavigationLink {
+                            VendorProfileView()
+                        } label: { Label("Profile", systemImage: "person") }
+                        NavigationLink {
+                            VendorOutletSettingsView(repository: appState.repository.vendorCatalog)
+                        } label: { Label("Outlet settings", systemImage: "storefront") }
+                    }
                     Section {
-                        HStack {
-                            Spacer()
-                            Button("Sign Out", role: .destructive) {
-                                showSignOutConfirmation = true
-                            }
-                            Spacer()
-                        }
+                        Button("Sign Out", role: .destructive) { showSignOutConfirmation = true }
                     }
                 }
                 .scrollContentBackground(.hidden)
@@ -51,7 +57,7 @@ struct VendorFlow: View {
                 }
             }
             .tabItem { Label("Profile", systemImage: "person") }
-            .tag(5)
+            .tag(6)
         }
         .tint(GagColors.brandOrange)
     }

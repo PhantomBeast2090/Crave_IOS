@@ -8,6 +8,8 @@ struct OrderDetailView: View {
     @State private var showTracking = false
     @State private var showQR = false
     @State private var showCancelConfirm = false
+    /// Non-nil while the review composer sheet is open (food or outlet).
+    @State private var composerTarget: ReviewComposerTarget?
     let orderId: String
 
     var body: some View {
@@ -29,11 +31,18 @@ struct OrderDetailView: View {
         .sheet(isPresented: $showQR) {
             NavigationStack { OrderQRView(orderId: orderId) }
         }
+        .sheet(item: $composerTarget) { target in
+            ReviewComposerView(target: target) {
+                // Re-read the student's reviews so the CTA flips to "Edit
+                // Review" without leaving the screen.
+                Task { await viewModel?.refreshReviews() }
+            }
+        }
     }
 
     private func setupViewModel() async {
         guard viewModel == nil else { return }
-        let vm = OrderDetailViewModel(orderId: orderId, repository: appState.repository.orders)
+        let vm = OrderDetailViewModel(orderId: orderId, repository: appState.repository)
         self.viewModel = vm
         await vm.load()
     }
@@ -57,8 +66,9 @@ struct OrderDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: GagShapes.spacingL) {
                 headerCard(order)
-                itemsCard(order)
+                itemsCard(order, viewModel: viewModel)
                 summaryCard(order)
+                outletReviewCard(order, viewModel: viewModel)
 
                 if let instructions = order.specialInstructions, !instructions.isEmpty {
                     VStack(alignment: .leading, spacing: GagShapes.spacingS) {
@@ -129,39 +139,169 @@ struct OrderDetailView: View {
         .gagCard()
     }
 
-    private func itemsCard(_ order: Order) -> some View {
+    private func itemsCard(_ order: Order, viewModel: OrderDetailViewModel) -> some View {
         VStack(alignment: .leading, spacing: GagShapes.spacingM) {
             Text("Items")
                 .font(GagTypography.titleSmall)
                 .foregroundStyle(GagColors.onSurface)
-            ForEach(order.items) { item in
-                HStack(spacing: GagShapes.spacingM) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack {
-                            VegIndicator(isVeg: item.isVeg)
-                            Text(item.foodName)
-                                .font(GagTypography.bodyMedium)
+            ForEach(Array(order.items.enumerated()), id: \.element.id) { index, item in
+                VStack(alignment: .leading, spacing: GagShapes.spacingS) {
+                    HStack(spacing: GagShapes.spacingM) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack {
+                                VegIndicator(isVeg: item.isVeg)
+                                Text(item.foodName)
+                                    .font(GagTypography.bodyMedium)
+                                    .foregroundStyle(GagColors.onSurface)
+                            }
+                            if !item.customizations.isEmpty {
+                                Text(item.customizations.joined(separator: ", "))
+                                    .font(GagTypography.bodySmall)
+                                    .foregroundStyle(GagColors.onSurfaceVariant)
+                            }
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing) {
+                            Text("\(item.quantity) × \(Formatters.price(item.unitPrice))")
+                                .font(GagTypography.labelMedium)
+                                .foregroundStyle(GagColors.onSurfaceVariant)
+                            Text(Formatters.price(item.totalPrice))
+                                .font(GagTypography.labelLarge)
                                 .foregroundStyle(GagColors.onSurface)
                         }
-                        if !item.customizations.isEmpty {
-                            Text(item.customizations.joined(separator: ", "))
-                                .font(GagTypography.bodySmall)
-                                .foregroundStyle(GagColors.onSurfaceVariant)
-                        }
                     }
-                    Spacer()
-                    VStack(alignment: .trailing) {
-                        Text("\(item.quantity) × \(Formatters.price(item.unitPrice))")
-                            .font(GagTypography.labelMedium)
-                            .foregroundStyle(GagColors.onSurfaceVariant)
-                        Text(Formatters.price(item.totalPrice))
-                            .font(GagTypography.labelLarge)
-                            .foregroundStyle(GagColors.onSurface)
+
+                    if order.status == .pickedUp {
+                        foodReviewRow(order: order, item: item, viewModel: viewModel)
                     }
+                }
+
+                if index < order.items.count - 1 {
+                    Divider()
                 }
             }
         }
         .gagCard()
+    }
+
+    /// Per-item review affordance, only after pickup (Android parity).
+    @ViewBuilder
+    private func foodReviewRow(order: Order, item: OrderItem, viewModel: OrderDetailViewModel) -> some View {
+        if viewModel.reviewsLoaded {
+            if let review = viewModel.itemReviews[item.id] {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Your review")
+                            .font(GagTypography.labelSmall)
+                            .foregroundStyle(GagColors.onSurfaceVariant)
+                        StarRatingView(rating: review.rating, size: 12)
+                    }
+                    Spacer()
+                    reviewTextButton("Edit Review", identifier: "editFoodReviewButton") {
+                        composerTarget = .food(
+                            orderId: order.id,
+                            orderItemId: item.id,
+                            foodItemId: item.foodItemId,
+                            foodName: item.foodName,
+                            existing: ExistingReviewSnapshot(
+                                id: review.id,
+                                rating: review.rating,
+                                text: review.comment
+                            )
+                        )
+                    }
+                }
+            } else {
+                HStack {
+                    Spacer()
+                    reviewTextButton("Rate this food", identifier: "rateFoodButton") {
+                        composerTarget = .food(
+                            orderId: order.id,
+                            orderItemId: item.id,
+                            foodItemId: item.foodItemId,
+                            foodName: item.foodName,
+                            existing: nil
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /// Outlet-level review card, only after pickup (Android parity).
+    @ViewBuilder
+    private func outletReviewCard(_ order: Order, viewModel: OrderDetailViewModel) -> some View {
+        if order.status == .pickedUp && viewModel.reviewsLoaded {
+            VStack(alignment: .leading, spacing: GagShapes.spacingS) {
+                if let review = viewModel.outletReview {
+                    HStack {
+                        Text("Your Outlet Review")
+                            .font(GagTypography.titleSmall)
+                            .foregroundStyle(GagColors.onSurface)
+                        Spacer()
+                        reviewTextButton("Edit Review", identifier: "editOutletReviewButton") {
+                            composerTarget = .outlet(
+                                outletId: order.outletId,
+                                orderId: order.id,
+                                outletName: order.outletName,
+                                existing: ExistingReviewSnapshot(
+                                    id: review.id,
+                                    rating: review.rating,
+                                    text: review.comment
+                                )
+                            )
+                        }
+                    }
+                    StarRatingView(rating: review.rating, size: 16)
+                    if let text = review.comment {
+                        Text("\"\(text)\"")
+                            .font(GagTypography.bodyMedium)
+                            .foregroundStyle(GagColors.onSurface)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                } else {
+                    Text("Rate your experience")
+                        .font(GagTypography.titleSmall)
+                        .foregroundStyle(GagColors.onSurface)
+                    Text("How was your order?")
+                        .font(GagTypography.bodyMedium)
+                        .foregroundStyle(GagColors.onSurfaceVariant)
+                    GagButton(
+                        title: "Submit Outlet Review",
+                        accessibilityIdentifier: "rateOutletButton"
+                    ) {
+                        composerTarget = .outlet(
+                            outletId: order.outletId,
+                            orderId: order.id,
+                            outletName: order.outletName,
+                            existing: nil
+                        )
+                    }
+                    .padding(.top, GagShapes.spacingS)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .gagCard()
+        }
+    }
+
+    /// Text-style action matching Android's `TextButton` ("Edit Review" /
+    /// "Rate this food") with a 44 pt hit target.
+    private func reviewTextButton(
+        _ title: String,
+        identifier: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(GagTypography.labelMedium)
+                .fontWeight(.bold)
+                .foregroundStyle(GagColors.brandOrange)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(identifier)
     }
 
     private func summaryCard(_ order: Order) -> some View {

@@ -1,8 +1,8 @@
 import Foundation
 
-/// A cart holds items across outlets, grouped into outlet sections for
-/// display, slots, and checkout. Single-outlet carts are the one-section
-/// special case (see `sections`).
+/// One cart holds items from exactly one outlet (Android parity: the backend
+/// enforces `enforce_cart_single_outlet`, and adding a dish from another
+/// outlet requires the user to confirm clearing the current cart).
 nonisolated struct Cart: Sendable, Hashable {
     let outletId: String
     let outletName: String
@@ -14,37 +14,6 @@ nonisolated struct Cart: Sendable, Hashable {
 
     var isEmpty: Bool { items.isEmpty }
     var totalItems: Int { items.reduce(0) { $0 + $1.quantity } }
-
-    /// Items grouped by outlet, preserving first-seen outlet order.
-    var sections: [OutletCartSection] {
-        CartMath.groupedSections(items: items)
-    }
-
-    /// All outlet ids present, in first-seen order.
-    var outletIds: [String] {
-        var seen: [String] = []
-        for item in items where !seen.contains(item.outletId) {
-            seen.append(item.outletId)
-        }
-        return seen
-    }
-}
-
-/// One outlet's lines within a cart: display, per-section slot selection,
-/// and per-section order placement all key off this unit.
-nonisolated struct OutletCartSection: Sendable, Hashable, Identifiable {
-    let outletId: String
-    let outletName: String
-    var items: [CartItem]
-    var subtotal: Double
-    var tax: Double
-    var total: Double
-    var estimatedPrepMinutes: Int
-
-    var id: String { outletId }
-    var totalItems: Int { items.reduce(0) { $0 + $1.quantity } }
-    /// Slot ids chosen per item (nil = not yet chosen).
-    var allSlotsChosen: Bool { items.allSatisfy { $0.slotId != nil } }
 }
 
 nonisolated struct CartItem: Sendable, Hashable, Identifiable {
@@ -59,8 +28,6 @@ nonisolated struct CartItem: Sendable, Hashable, Identifiable {
     var selectedCustomizations: [SelectedCustomization]
     let isVeg: Bool
     let specialInstructions: String?
-    /// Per-item pickup slot (chosen in cart/checkout). Nil until chosen.
-    var slotId: String? = nil
 
     /// Unit price including customization extras, times quantity.
     var itemTotal: Double {
@@ -76,4 +43,28 @@ nonisolated struct SelectedCustomization: Sendable, Hashable, Identifiable, Coda
     let extraPrice: Double
 
     var id: String { "\(customizationId)-\(optionId)" }
+}
+
+/// One user intent to add a dish. Kept as a value so the conflict prompt can
+/// hold the request while the user decides to clear the cart or cancel.
+nonisolated struct CartAddRequest: Sendable, Hashable {
+    let foodItem: FoodItem
+    let outletName: String
+    let quantity: Int
+    let customizations: [SelectedCustomization]
+    let specialInstructions: String?
+
+    init(
+        foodItem: FoodItem,
+        outletName: String,
+        quantity: Int = 1,
+        customizations: [SelectedCustomization] = [],
+        specialInstructions: String? = nil
+    ) {
+        self.foodItem = foodItem
+        self.outletName = outletName
+        self.quantity = quantity
+        self.customizations = customizations
+        self.specialInstructions = specialInstructions
+    }
 }

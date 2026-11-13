@@ -37,7 +37,7 @@ final class FoodDetailViewModelTests: XCTestCase {
         let repo = DefaultAppRepository(
             outlets: StubOutlets(), food: StubFood(), cart: FakeCart(),
             orders: FakeOrders(), notifications: StubNotifications(),
-            payments: FakePayments(), admin: StubAdmin()
+            payments: FakePayments(), admin: StubAdmin(), reviews: FakeReviews()
         )
         return FoodDetailViewModel(foodId: "food-1", repository: repo)
     }

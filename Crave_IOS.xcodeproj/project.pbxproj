@@ -17,8 +17,12 @@
 		4F64E69000000000000000D8 /* FoodDetailViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F64E69000000000000000D7 /* FoodDetailViewModelTests.swift */; };
 		4F64E69000000000000000D9 /* CartSyncDecisionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F64E69000000000000000DA /* CartSyncDecisionTests.swift */; };
 		4F64E69000000000000000DB /* CategoryResultsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F64E69000000000000000DC /* CategoryResultsTests.swift */; };
-		4F64E69000000000000000DD /* MultiOutletTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F64E69000000000000000DE /* MultiOutletTests.swift */; };
+		4F64E69000000000000000DD /* SingleOutletCartTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F64E69000000000000000DE /* SingleOutletCartTests.swift */; };
+		4F64E69000000000000000F2 /* ReviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F64E69000000000000000F3 /* ReviewTests.swift */; };
+		4F64E69000000000000000F4 /* ExploreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F64E69000000000000000F5 /* ExploreTests.swift */; };
+		4F64E69000000000000000F6 /* DeliveryModeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F64E69000000000000000F7 /* DeliveryModeTests.swift */; };
 		4F64E69000000000000000E1 /* AcceptanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F64E69000000000000000E3 /* AcceptanceTests.swift */; };
+		4F64E69000000000000000E2 /* ReproTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F64E69000000000000000E4 /* ReproTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -49,14 +53,32 @@
 		4F64E69000000000000000D7 /* FoodDetailViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoodDetailViewModelTests.swift; sourceTree = "<group>"; };
 		4F64E69000000000000000DA /* CartSyncDecisionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CartSyncDecisionTests.swift; sourceTree = "<group>"; };
 		4F64E69000000000000000DC /* CategoryResultsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CategoryResultsTests.swift; sourceTree = "<group>"; };
-		4F64E69000000000000000DE /* MultiOutletTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultiOutletTests.swift; sourceTree = "<group>"; };
+		4F64E69000000000000000DE /* SingleOutletCartTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SingleOutletCartTests.swift; sourceTree = "<group>"; };
+		4F64E69000000000000000F3 /* ReviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewTests.swift; sourceTree = "<group>"; };
+		4F64E69000000000000000F5 /* ExploreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreTests.swift; sourceTree = "<group>"; };
+		4F64E69000000000000000F7 /* DeliveryModeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeliveryModeTests.swift; sourceTree = "<group>"; };
 		4F64E69000000000000000E3 /* AcceptanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcceptanceTests.swift; sourceTree = "<group>"; };
 		4F64E69000000000000000E5 /* Crave_IOUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = Crave_IOUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		4F64E69000000000000000E4 /* ReproTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReproTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		4F64E69000000000000000F1 /* Exceptions for "Crave_IOS" folder in "Crave_IOS" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				".gitignore",
+				".DS_Store",
+			);
+			target = 4F64E670304BD8420076092E /* Crave_IOS */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		4F64E673304BD8430076092E /* Crave_IOS */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				4F64E69000000000000000F1 /* Exceptions for "Crave_IOS" folder in "Crave_IOS" target */,
+			);
 			path = Crave_IOS;
 			sourceTree = "<group>";
 		};
@@ -120,7 +142,10 @@
 				4F64E69000000000000000D7 /* FoodDetailViewModelTests.swift */,
 				4F64E69000000000000000DA /* CartSyncDecisionTests.swift */,
 				4F64E69000000000000000DC /* CategoryResultsTests.swift */,
-				4F64E69000000000000000DE /* MultiOutletTests.swift */,
+				4F64E69000000000000000DE /* SingleOutletCartTests.swift */,
+				4F64E69000000000000000F3 /* ReviewTests.swift */,
+				4F64E69000000000000000F5 /* ExploreTests.swift */,
+				4F64E69000000000000000F7 /* DeliveryModeTests.swift */,
 			);
 			path = Crave_IOSTests;
 			sourceTree = "<group>";
@@ -129,6 +154,7 @@
 			isa = PBXGroup;
 			children = (
 				4F64E69000000000000000E3 /* AcceptanceTests.swift */,
+				4F64E69000000000000000E4 /* ReproTests.swift */,
 			);
 			path = Crave_IOUITests;
 			sourceTree = "<group>";
@@ -288,7 +314,10 @@
 				4F64E69000000000000000D8 /* FoodDetailViewModelTests.swift in Sources */,
 				4F64E69000000000000000D9 /* CartSyncDecisionTests.swift in Sources */,
 				4F64E69000000000000000DB /* CategoryResultsTests.swift in Sources */,
-				4F64E69000000000000000DD /* MultiOutletTests.swift in Sources */,
+				4F64E69000000000000000DD /* SingleOutletCartTests.swift in Sources */,
+				4F64E69000000000000000F2 /* ReviewTests.swift in Sources */,
+				4F64E69000000000000000F4 /* ExploreTests.swift in Sources */,
+				4F64E69000000000000000F6 /* DeliveryModeTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -297,6 +326,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				4F64E69000000000000000E1 /* AcceptanceTests.swift in Sources */,
+				4F64E69000000000000000E2 /* ReproTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

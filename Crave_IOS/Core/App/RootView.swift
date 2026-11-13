@@ -18,6 +18,7 @@ struct RootView: View {
             case .student: StudentFlow()
             case .vendor: VendorFlow()
             case .admin: AdminFlow()
+            case .pendingVendor: PendingVendorView()
             }
         }
     }

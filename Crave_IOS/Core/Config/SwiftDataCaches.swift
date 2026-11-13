@@ -201,11 +201,6 @@ final class SwiftDataCartStore: CartLocalStore {
         let context = ModelContext(container)
         let descriptor = FetchDescriptor<CartItemEntity>(sortBy: [SortDescriptor(\.createdAt)])
         let entities = (try? context.fetch(descriptor)) ?? []
-        guard let first = entities.first else { return nil }
-        return CartMath.snapshot(
-            outletId: first.outletId,
-            outletName: first.outletName,
-            items: entities.map { $0.toCartItem() }
-        )
+        return CartSnapshot.make(from: entities)
     }
 }

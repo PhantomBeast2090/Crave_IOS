@@ -10,6 +10,8 @@ struct DefaultAppRepository: AppRepository, Sendable {
     let notifications: NotificationRepository
     let payments: PaymentRepository
     let admin: AdminRepository
+    let reviews: ReviewRepository
+    let vendorCatalog: VendorCatalogRepository
 
     init(
         outlets: OutletRepository,
@@ -18,7 +20,9 @@ struct DefaultAppRepository: AppRepository, Sendable {
         orders: OrderRepository,
         notifications: NotificationRepository,
         payments: PaymentRepository,
-        admin: AdminRepository
+        admin: AdminRepository,
+        reviews: ReviewRepository,
+        vendorCatalog: VendorCatalogRepository? = nil
     ) {
         self.outlets = outlets
         self.food = food
@@ -27,6 +31,8 @@ struct DefaultAppRepository: AppRepository, Sendable {
         self.notifications = notifications
         self.payments = payments
         self.admin = admin
+        self.reviews = reviews
+        self.vendorCatalog = vendorCatalog ?? UnavailableVendorCatalogRepository()
     }
 
     static func makeWithSwiftData(modelContainer: ModelContainer) -> DefaultAppRepository {
@@ -44,10 +50,13 @@ struct DefaultAppRepository: AppRepository, Sendable {
         let notifications = SupabaseNotificationRepository(client: client)
         let payments = SupabasePaymentRepository(client: client)
         let admin = SupabaseAdminRepository(client: client)
+        let reviews = SupabaseReviewRepository(client: client)
+        let vendorCatalog = SupabaseVendorCatalogRepository(client: client, auth: client.auth)
 
         return DefaultAppRepository(outlets: outlets, food: food, cart: cart,
                                     orders: orders, notifications: notifications,
-                                    payments: payments, admin: admin)
+                                    payments: payments, admin: admin, reviews: reviews,
+                                    vendorCatalog: vendorCatalog)
     }
 
     static func makeInMemory() -> DefaultAppRepository {
@@ -67,9 +76,10 @@ struct DefaultAppRepository: AppRepository, Sendable {
         // No persistent store in this flavour — order history keeps the last
         // fetched results in memory.
         let orders = SupabaseOrderRepository(client: client, modelContainer: nil)
+        let reviews = SupabaseReviewRepository(client: client)
 
         return DefaultAppRepository(outlets: outlets, food: food, cart: cart,
                                     orders: orders, notifications: notifications,
-                                    payments: payments, admin: admin)
+                                    payments: payments, admin: admin, reviews: reviews)
     }
 }

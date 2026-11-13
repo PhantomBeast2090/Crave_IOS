@@ -150,12 +150,6 @@ final class InMemoryCartStore: CartLocalStore {
     }
 
     private static func snapshot(of items: [String: CartItemEntity]) -> Cart? {
-        let entities = items.values.sorted { $0.createdAt < $1.createdAt }
-        guard let first = entities.first else { return nil }
-        return CartMath.snapshot(
-            outletId: first.outletId,
-            outletName: first.outletName,
-            items: entities.map { $0.toCartItem() }
-        )
+        CartSnapshot.make(from: Array(items.values))
     }
 }

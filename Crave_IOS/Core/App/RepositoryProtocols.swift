@@ -91,4 +91,6 @@ protocol AppRepository: Sendable {
     var notifications: NotificationRepository { get }
     var payments: PaymentRepository { get }
     var admin: AdminRepository { get }
+    var reviews: ReviewRepository { get }
+    var vendorCatalog: VendorCatalogRepository { get }
 }

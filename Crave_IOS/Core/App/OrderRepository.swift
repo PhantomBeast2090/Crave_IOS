@@ -30,14 +30,18 @@ protocol OrderRepository: Sendable {
     /// Find the backend cart id for the current user (throws when missing).
     func backendCartId() async throws -> String
 
-    /// Find the backend cart id for one outlet (multi-cart backends).
-    /// Defaults to `backendCartId()` for single-cart backends.
-    func backendCartId(forOutlet outletId: String) async throws -> String
-
-    /// Call `place_order` for one cart + slot and return the created order.
-    /// Multi-outlet checkouts call this once per outlet section.
+    /// Call `place_order` for the cart + slot and return the created order.
     /// Never clears the cart — the caller does that after confirmation.
-    func placeOrder(cartId: String, pickupSlotId: String, paymentMethod: PaymentMethod) async throws -> Order
+    ///
+    /// `specialInstructions` carries the delivery address / note composition.
+    /// The live RPC accepts no instruction parameter, so implementations must
+    /// not invent one (Android's Supabase implementation drops it too).
+    func placeOrder(
+        cartId: String,
+        pickupSlotId: String,
+        paymentMethod: PaymentMethod,
+        specialInstructions: String?
+    ) async throws -> Order
 
     /// Cancel a PLACED order (student). Reason is required by the trigger path.
     func cancelOrder(orderId: String, reason: String) async throws -> Order

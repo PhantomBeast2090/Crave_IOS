@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// Student registration. Backend only allows STUDENT profile self-insert (RLS).
+/// Student registration or vendor application. Vendor requests are mapped to
+/// PENDING_VENDOR by the auth service and cannot enter vendor features until
+/// an administrator promotes the profile.
 struct RegisterView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
@@ -11,6 +13,7 @@ struct RegisterView: View {
     @State private var registrationNumber = ""
     @State private var password = ""
     @State private var confirmPassword = ""
+    @State private var requestedRole: UserRole = .student
     @State private var isRegistering = false
     @State private var errorMessage: String?
     @State private var showVerifyEmail = false
@@ -35,6 +38,19 @@ struct RegisterView: View {
                             .foregroundStyle(GagColors.onSurfaceVariant)
                     }
                     .padding(.top, GagShapes.spacingXL)
+
+                    Picker("Account type", selection: $requestedRole) {
+                        Text("Student").tag(UserRole.student)
+                        Text("Vendor").tag(UserRole.vendor)
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("registrationRolePicker")
+
+                    Text(requestedRole == .vendor
+                         ? "Vendor applications are reviewed by an administrator before access is granted."
+                         : "Sign up as a student to start ordering.")
+                        .font(GagTypography.bodyMedium)
+                        .foregroundStyle(GagColors.onSurfaceVariant)
 
                     VStack(spacing: GagShapes.spacingL) {
                         GagTextField(title: "Full Name", text: $name, placeholder: "Jane Doe", autocapitalization: .words, accessibilityIdentifier: "registerName")
@@ -113,7 +129,8 @@ struct RegisterView: View {
                 email: email.trimmingCharacters(in: .whitespacesAndNewlines),
                 password: password,
                 phone: phone.isEmpty ? nil : phone,
-                registrationNumber: registrationNumber.isEmpty ? nil : registrationNumber
+                registrationNumber: registrationNumber.isEmpty ? nil : registrationNumber,
+                requestedRole: requestedRole
             )
             dismiss()
         } catch let appError as AppError {

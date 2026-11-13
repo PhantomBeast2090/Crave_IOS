@@ -5,6 +5,7 @@ struct OutletDetailView: View {
     @Environment(AppState.self) private var appState
     @State private var viewModel: OutletDetailViewModel?
     @State private var quickAdd: QuickAddHelper?
+    @State private var showHostelAddressSheet = false
 
     var body: some View {
         Group {
@@ -26,6 +27,12 @@ struct OutletDetailView: View {
             if let message = quickAdd?.toastMessage {
                 GagToast(message: message)
                     .padding(.bottom, 90)
+            }
+        }
+        .quickAddConflictAlert(quickAdd)
+        .sheet(isPresented: $showHostelAddressSheet) {
+            HostelAddressSheet(address: appState.orderingModeStore.hostelAddress) { address in
+                appState.orderingModeStore.setHostelAddress(address)
             }
         }
     }
@@ -58,7 +65,14 @@ struct OutletDetailView: View {
                     
                 case .loaded(let outlet, let menu):
                     outletHeader(outlet)
+                    orderingModeSection
                     menuSection(menu, outletId: outlet.id)
+                    ReviewsSectionView(
+                        rating: outlet.rating,
+                        totalReviews: outlet.totalReviews,
+                        state: viewModel.reviewsState
+                    )
+                    .padding(.horizontal, GagShapes.spacingL)
                     
                 case .error(let message):
                     GagErrorView(message: message) {
@@ -91,6 +105,26 @@ struct OutletDetailView: View {
         }
     }
     
+    /// Delivery / pickup choice below the outlet header. Mirrors Android's
+    /// `OutletDetailScreen` placement (section 2.5, before the category nav).
+    private var orderingModeSection: some View {
+        VStack(spacing: GagShapes.spacingS) {
+            DeliveryModeSelector(mode: appState.orderingModeStore.mode) { mode in
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    appState.orderingModeStore.setMode(mode)
+                }
+            }
+
+            if appState.orderingModeStore.mode == .delivery {
+                HostelAddressBanner(address: appState.orderingModeStore.hostelAddress) {
+                    showHostelAddressSheet = true
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .padding(.horizontal, GagShapes.spacingL)
+    }
+
     private func outletHeader(_ outlet: Outlet) -> some View {
         ZStack(alignment: .bottomLeading) {
             Group {

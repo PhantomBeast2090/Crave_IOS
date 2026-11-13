@@ -30,6 +30,7 @@ struct CategoryResultsView: View {
                     .padding(.bottom, 90)
             }
         }
+        .quickAddConflictAlert(quickAdd)
     }
 
     private func setup() async {

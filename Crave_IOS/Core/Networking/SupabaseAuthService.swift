@@ -8,7 +8,7 @@ import Supabase
 ///   queries/creates the `profiles` row on first verified login, validates
 ///   `is_active`, and returns an `AuthUser`.
 /// - `signUp` registers with email/password + metadata (name, phone,
-///   registration_number); with email confirmation enabled the backend
+///   registration_number, requested role); with email confirmation enabled the backend
 ///   returns no session — profile creation is deferred to the first
 ///   verified `signIn`.
 /// - `restoreSession` relies on the Swift SDK's automatic session
@@ -134,7 +134,9 @@ nonisolated struct SupabaseAuthService: AuthService {
                 name: nameFromMeta,
                 email: email,
                 phone: phoneFromMeta,
-                role: "STUDENT",
+                role: (meta["requested_role"]?.stringValue?.uppercased() == "VENDOR")
+                    ? "PENDING_VENDOR"
+                    : "STUDENT",
                 registration_number: regNoFromMeta
             )
 
@@ -179,15 +181,20 @@ nonisolated struct SupabaseAuthService: AuthService {
         email: String,
         password: String,
         phone: String?,
-        registrationNumber: String?
+        registrationNumber: String?,
+        requestedRole: UserRole
     ) async throws -> AuthUser {
-        // Build metadata exactly like Android: name, phone, registration_number
+        // Build metadata exactly like Android. Vendor requests are intentionally
+        // only a request; the profile is created as PENDING_VENDOR server-side.
         var metadata: [String: AnyJSON] = ["name": AnyJSON.string(name)]
         if let phone, !phone.isEmpty {
             metadata["phone"] = AnyJSON.string(phone)
         }
         if let registrationNumber, !registrationNumber.isEmpty {
             metadata["registration_number"] = AnyJSON.string(registrationNumber)
+        }
+        if requestedRole == .vendor {
+            metadata["requested_role"] = AnyJSON.string("VENDOR")
         }
 
         do {
@@ -209,7 +216,7 @@ nonisolated struct SupabaseAuthService: AuthService {
             return AuthUser(
                 id: response.user.id.uuidString,
                 email: email,
-                role: .student
+                role: requestedRole == .vendor ? .pendingVendor : .student
             )
         } catch let authError as AuthError {
             throw mapAuthError(authError, context: "signUp")

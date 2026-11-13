@@ -86,6 +86,19 @@ struct VendorMenuView: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing: GagShapes.spacingM) {
+                        HStack {
+                            NavigationLink {
+                                VendorFoodEditorView(repository: appState.repository.vendorCatalog)
+                            } label: {
+                                Label("Add item", systemImage: "plus")
+                            }
+                            Spacer()
+                            NavigationLink {
+                                VendorInventoryView(repository: appState.repository.vendorCatalog)
+                            } label: {
+                                Label("Inventory", systemImage: "shippingbox")
+                            }
+                        }
                         if let actionError = viewModel.actionError {
                             Text(actionError)
                                 .font(GagTypography.labelMedium)

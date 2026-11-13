@@ -6,18 +6,33 @@ import SwiftUI
 struct AdminFlow: View {
     @Environment(AppState.self) private var appState
     @State private var viewModel: AdminDashboardViewModel?
+    @State private var selection = 0
 
     var body: some View {
         NavigationStack {
-            Group {
-                if let viewModel {
-                    content(viewModel: viewModel)
-                } else {
-                    GagLoadingView(message: "Loading admin console…")
+            TabView(selection: $selection) {
+                Group {
+                    if let viewModel {
+                        overviewContent(viewModel: viewModel)
+                    } else {
+                        GagLoadingView(message: "Loading admin console…")
+                    }
                 }
+                .tabItem { Label("Overview", systemImage: "square.grid.2x2") }
+                .tag(0)
+
+                Group {
+                    if let viewModel {
+                        outletsContent(viewModel: viewModel)
+                    } else {
+                        GagLoadingView(message: "Loading outlets…")
+                    }
+                }
+                .tabItem { Label("Outlets", systemImage: "storefront") }
+                .tag(1)
             }
             .background(AppTheme.screenBackground)
-            .navigationTitle("Admin Console")
+            .navigationTitle(selection == 0 ? "Admin Overview" : "Manage Outlets")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -40,7 +55,7 @@ struct AdminFlow: View {
     }
 
     @ViewBuilder
-    private func content(viewModel: AdminDashboardViewModel) -> some View {
+    private func overviewContent(viewModel: AdminDashboardViewModel) -> some View {
         switch viewModel.state {
         case .idle, .loading:
             GagLoadingView(message: "Loading admin console…")
@@ -58,9 +73,24 @@ struct AdminFlow: View {
                             .font(GagTypography.labelMedium)
                             .foregroundStyle(GagColors.error)
                     }
-                    outletsSection(outlets, viewModel: viewModel)
                 }
                 .padding(GagShapes.spacingL)
+            }
+            .refreshable { await viewModel.refresh() }
+        }
+    }
+
+    @ViewBuilder
+    private func outletsContent(viewModel: AdminDashboardViewModel) -> some View {
+        switch viewModel.state {
+        case .idle, .loading:
+            GagLoadingView(message: "Loading outlets…")
+        case .error(let message):
+            GagErrorView(message: message) { Task { await viewModel.refresh() } }
+        case .loaded(_, let outlets):
+            ScrollView {
+                outletsSection(outlets, viewModel: viewModel)
+                    .padding(GagShapes.spacingL)
             }
             .refreshable { await viewModel.refresh() }
         }

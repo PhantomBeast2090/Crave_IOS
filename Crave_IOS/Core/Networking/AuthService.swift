@@ -15,13 +15,14 @@ nonisolated protocol AuthService: Sendable {
     func restoreSession() async throws -> AuthUser?
     /// Sign in with email + password. First verified sign-in creates a profile.
     func signIn(email: String, password: String) async throws -> AuthUser
-    /// Register a new student account.
+    /// Register a student account or vendor application.
     func signUp(
         name: String,
         email: String,
         password: String,
         phone: String?,
-        registrationNumber: String?
+        registrationNumber: String?,
+        requestedRole: UserRole
     ) async throws -> AuthUser
     /// Sign out — clears session + realtime channels.
     func signOut() async throws
@@ -43,7 +44,7 @@ nonisolated struct UnconfiguredAuthService: AuthService {
         throw AppError.notConfigured
     }
 
-    func signUp(name: String, email: String, password: String, phone: String?, registrationNumber: String?) async throws -> AuthUser {
+    func signUp(name: String, email: String, password: String, phone: String?, registrationNumber: String?, requestedRole: UserRole) async throws -> AuthUser {
         throw AppError.notConfigured
     }
 

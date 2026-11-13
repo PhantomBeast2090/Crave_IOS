@@ -45,12 +45,18 @@ final class AppState {
     /// user-scoped caches but keeps the same store (see `signOut`).
     private(set) var repository: AppRepository
 
+    /// Delivery/pickup preference + hostel address. Client-only, persisted in
+    /// UserDefaults (Android DataStore parity) and intentionally not cleared
+    /// on sign-out, matching Android.
+    let orderingModeStore: OrderingModeStore
+
     private let auth: any AuthService
 
     init(auth: (any AuthService)? = nil) {
         self.auth = auth ?? AuthServiceFactory.make()
         self.isBackendConfigured = AppConfig.isBackendConfigured
         self.hasCompletedOnboarding = UserDefaults.standard.bool(forKey: Self.onboardingKey)
+        self.orderingModeStore = OrderingModeStore()
         let (container, degraded) = Self.makeContainer()
         self.modelContainer = container
         self.isPersistenceDegraded = degraded
@@ -119,13 +125,21 @@ final class AppState {
         await postAuthSync()
     }
 
-    func signUp(name: String, email: String, password: String, phone: String?, registrationNumber: String?) async throws {
+    func signUp(
+        name: String,
+        email: String,
+        password: String,
+        phone: String?,
+        registrationNumber: String?,
+        requestedRole: UserRole = .student
+    ) async throws {
         let user = try await auth.signUp(
             name: name,
             email: email,
             password: password,
             phone: phone,
-            registrationNumber: registrationNumber
+            registrationNumber: registrationNumber,
+            requestedRole: requestedRole
         )
         currentUser = user
         phase = .main(user.role)

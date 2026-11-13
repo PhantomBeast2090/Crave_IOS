@@ -25,7 +25,7 @@ final class CartSyncDecisionTests: XCTestCase {
     func testEmptyLocalAdoptsRemote() {
         let remote = [line(outlet: "outlet-A")]
         switch SupabaseCartRepository.resolveSync(
-            local: [], remote: remote, remoteOutlet: "outlet-A", remoteUpdated: Date()
+            local: [], remote: remote, remoteUpdated: Date()
         ) {
         case .adopt(let merged): XCTAssertEqual(merged.count, 1)
         case .keepLocal: XCTFail("empty local must adopt remote")
@@ -36,7 +36,7 @@ final class CartSyncDecisionTests: XCTestCase {
         // Just-added lines vs a stale residue server row: keep local.
         let local = [line(outlet: "outlet-B", createdAt: Date())]
         switch SupabaseCartRepository.resolveSync(
-            local: local, remote: [], remoteOutlet: "outlet-A", remoteUpdated: hourAgo
+            local: local, remote: [], remoteUpdated: hourAgo
         ) {
         case .keepLocal: break
         case .adopt: XCTFail("stale empty remote must not wipe fresh local")
@@ -48,7 +48,7 @@ final class CartSyncDecisionTests: XCTestCase {
         // so paid lines are not resurrected locally.
         let local = [line(outlet: "outlet-B", createdAt: hourAgo)]
         switch SupabaseCartRepository.resolveSync(
-            local: local, remote: [], remoteOutlet: "outlet-B", remoteUpdated: Date()
+            local: local, remote: [], remoteUpdated: Date()
         ) {
         case .adopt(let merged): XCTAssertTrue(merged.isEmpty)
         case .keepLocal: XCTFail("fresh server clear must win")
@@ -59,7 +59,7 @@ final class CartSyncDecisionTests: XCTestCase {
         let local = [line(outlet: "outlet-B", food: "food-B", createdAt: Date())]
         let remote = [line(outlet: "outlet-A", food: "food-A")]
         switch SupabaseCartRepository.resolveSync(
-            local: local, remote: remote, remoteOutlet: "outlet-A", remoteUpdated: hourAgo
+            local: local, remote: remote, remoteUpdated: hourAgo
         ) {
         case .keepLocal: break
         case .adopt: XCTFail("fresh local must beat stale remote on conflict")
@@ -70,7 +70,7 @@ final class CartSyncDecisionTests: XCTestCase {
         let local = [line(outlet: "outlet-B", food: "food-B", createdAt: hourAgo)]
         let remote = [line(outlet: "outlet-A", food: "food-A")]
         switch SupabaseCartRepository.resolveSync(
-            local: local, remote: remote, remoteOutlet: "outlet-A", remoteUpdated: Date()
+            local: local, remote: remote, remoteUpdated: Date()
         ) {
         case .adopt(let merged):
             XCTAssertEqual(merged.count, 1)
@@ -84,7 +84,7 @@ final class CartSyncDecisionTests: XCTestCase {
         let localOnly = line(outlet: "outlet-A", food: "food-2")
         switch SupabaseCartRepository.resolveSync(
             local: [shared, localOnly], remote: [shared],
-            remoteOutlet: "outlet-A", remoteUpdated: nil
+            remoteUpdated: nil
         ) {
         case .adopt(let merged): XCTAssertEqual(merged.count, 2)
         case .keepLocal: XCTFail("same outlet must merge")
@@ -95,7 +95,7 @@ final class CartSyncDecisionTests: XCTestCase {
         let local = [line(outlet: "outlet-B")]
         let remote = [line(outlet: "outlet-A")]
         switch SupabaseCartRepository.resolveSync(
-            local: local, remote: remote, remoteOutlet: "outlet-A", remoteUpdated: nil
+            local: local, remote: remote, remoteUpdated: nil
         ) {
         case .adopt: break
         case .keepLocal: XCTFail("unknown freshness must resolve to server")
