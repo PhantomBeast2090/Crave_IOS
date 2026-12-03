@@ -31,9 +31,12 @@ struct OnboardingView: View {
 
     var body: some View {
         VStack(spacing: GagShapes.spacingL) {
+            FestivalMarqueeBanner(openStallCount: 9, subtitle: "ZERO QUEUES • PICKUP IN 10 MIN")
+
             HStack {
                 CraveBrandMark(scale: 0.9)
                 Spacer()
+                MarketThemeToggleButton()
                 Button("Skip") {
                     appState.completeOnboarding()
                 }
@@ -43,7 +46,6 @@ struct OnboardingView: View {
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, GagShapes.pagePadding)
-            .padding(.top, GagShapes.spacingM)
 
             TabView(selection: $currentPage) {
                 ForEach(pages.indices, id: \.self) { index in

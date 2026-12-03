@@ -16,6 +16,12 @@ struct CraveApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .overlay {
+                    MarketThemeTransitionOverlay(
+                        transitionID: themeManager.transitionID,
+                        toNight: themeManager.transitionToNight
+                    )
+                }
                 .environment(appState)
                 .modelContainer(appState.modelContainer)
                 .preferredColorScheme(themeManager.colorScheme)

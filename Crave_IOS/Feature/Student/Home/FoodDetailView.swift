@@ -282,11 +282,16 @@ struct FoodDetailView: View {
                     Spacer(minLength: GagShapes.spacingM)
 
                     let total = viewModel.computedPrice(item) * Double(viewModel.quantity)
-                    Text(Formatters.price(total))
-                        .font(GagTypography.titleMedium)
-                        .foregroundStyle(GagColors.onSurface)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text(Formatters.price(total))
+                            .font(GagTypography.titleMedium)
+                            .foregroundStyle(GagColors.onSurface)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        Text("+ 5% GST at checkout")
+                            .font(GagTypography.eyebrow)
+                            .foregroundStyle(GagColors.onSurfaceVariant)
+                    }
                 }
 
                 // Row 2: full-width action (largest touch target, no crowding).

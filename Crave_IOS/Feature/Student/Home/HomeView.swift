@@ -2,10 +2,14 @@ import SwiftUI
 
 struct HomeView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.colorScheme) private var colorScheme
     @State private var viewModel: HomeViewModel?
+    @State private var liveCart: Cart?
     @State private var cartCount = 0
     @State private var unreadCount = 0
     @State private var showSearch = false
+    @State private var showCheckout = false
+    @State private var showQuadMap = false
     @State private var showHostelAddressSheet = false
     @State private var showAllCategories = false
     @State private var quickAdd: QuickAddHelper?
@@ -34,6 +38,7 @@ struct HomeView: View {
         // not just on first appear or pull-to-refresh.
         .task {
             for await cart in appState.repository.cart.observeCart() {
+                liveCart = cart
                 cartCount = cart?.totalItems ?? 0
             }
         }
@@ -56,11 +61,12 @@ struct HomeView: View {
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                HStack(spacing: GagShapes.spacingM) {
+                HStack(spacing: GagShapes.spacingS) {
                     if !appState.isBackendConfigured {
                         Image(systemName: "key.slash")
                             .foregroundStyle(GagColors.amber)
                     }
+                    MarketThemeToggleButton()
                     NavigationLink {
                         NotificationsView()
                     } label: {
@@ -87,6 +93,29 @@ struct HomeView: View {
         }
         .navigationDestination(item: quickAddDetailBinding) { item in
             FoodDetailView(foodId: item.id, outletId: item.outletId)
+        }
+        .navigationDestination(isPresented: $showQuadMap) {
+            if case .loaded(let outlets, _) = viewModel?.state {
+                SpatialMarketMapView(outlets: outlets)
+            } else {
+                SpatialMarketMapView(outlets: [])
+            }
+        }
+        .sheet(isPresented: $showCheckout) {
+            if let liveCart {
+                CheckoutView(cart: liveCart)
+            } else {
+                NavigationStack { CartView() }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if let liveCart, liveCart.totalItems > 0 {
+                FloatingMarketTrayBar(cart: liveCart) {
+                    showCheckout = true
+                }
+                .padding(.horizontal, GagShapes.pagePadding)
+                .padding(.bottom, 6)
+            }
         }
         .overlay(alignment: .bottom) {
             if let message = quickAdd?.toastMessage {
@@ -152,8 +181,23 @@ struct HomeView: View {
 
     @ViewBuilder
     private func content(viewModel: HomeViewModel) -> some View {
+        let openStalls: Int = {
+            if case .loaded(let outlets, _) = viewModel.state {
+                return outlets.filter(\.isOpen).count
+            }
+            return 0
+        }()
+
         ScrollView {
             VStack(alignment: .leading, spacing: GagShapes.spacingL) {
+                VStack(spacing: 0) {
+                    FestivalMarqueeBanner(openStallCount: openStalls)
+                    if colorScheme == .dark {
+                        StringLightsHeader(height: 22)
+                            .padding(.horizontal, GagShapes.spacingS)
+                    }
+                }
+
                 heroHeader(cartCount: cartCount)
 
                 if let activeOrder = viewModel.activeOrder {
@@ -201,6 +245,10 @@ struct HomeView: View {
                         .padding(.horizontal, GagShapes.pagePadding)
 
                 case .loaded(let outlets, let categories):
+                    if let featured = viewModel.popularItems.first {
+                        featuredStageSection(featured)
+                            .padding(.horizontal, GagShapes.pagePadding)
+                    }
                     categoriesSection(categories)
                     outletsSection(outlets)
                     if !viewModel.popularItems.isEmpty {
@@ -240,43 +288,138 @@ struct HomeView: View {
     }
 
     private func heroHeader(cartCount: Int) -> some View {
-        HStack(alignment: .bottom, spacing: GagShapes.spacingM) {
+        let isNight = colorScheme == .dark
+        return HStack(alignment: .bottom, spacing: GagShapes.spacingM) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("\(Self.dateEyebrowFormatter.string(from: Date()).uppercased()) · SRM KTR")
                     .font(GagTypography.eyebrow)
                     .tracking(1.2)
                     .foregroundStyle(GagColors.onSurfaceVariant)
 
-                HStack(spacing: 0) {
-                    Text("What are you ")
-                    Text("craving?")
-                        .foregroundStyle(GagColors.brandOrange)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(isNight ? "Follow the lights &" : "Wander the quad &")
+                    HStack(spacing: 4) {
+                        Text(isNight ? "grab a" : "grab a")
+                        Text(isNight ? "night bite!" : "festival bite!")
+                            .foregroundStyle(GagColors.brandOrange)
+                    }
                 }
-                .font(GagTypography.displayMedium)
+                .font(GagTypography.displaySmall)
                 .foregroundStyle(GagColors.onBackground)
             }
 
             Spacer(minLength: 8)
 
-            if cartCount > 0 {
-                NavigationLink {
-                    CartView()
-                } label: {
-                    Text("Bag \(cartCount) ↗")
-                        .font(GagTypography.labelMedium)
-                        .foregroundStyle(Color(hex: 0xFFFDF9))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(GagColors.brandOrange)
-                        .clipShape(Capsule())
-                        .overlay(Capsule().stroke(GagColors.ink, lineWidth: 1.5))
+            VStack(alignment: .trailing, spacing: 6) {
+                RotatingStarburstBadge(label: isNight ? "NIGHT\nOPEN" : "LIVE\nQUAD", size: 46)
+
+                if cartCount > 0 {
+                    NavigationLink {
+                        CartView()
+                    } label: {
+                        Text("Bag \(cartCount) ↗")
+                            .font(GagTypography.labelMedium)
+                            .foregroundStyle(Color(hex: 0xFFFDF9))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(GagColors.brandOrange)
+                            .clipShape(Capsule())
+                            .overlay(Capsule().stroke(GagColors.ink, lineWidth: 1.5))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("homeBagPill")
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("homeBagPill")
             }
         }
         .padding(.horizontal, GagShapes.pagePadding)
         .padding(.top, 4)
+    }
+
+    private func featuredStageSection(_ item: FoodItem) -> some View {
+        let isNight = colorScheme == .dark
+        return NavigationLink {
+            FoodDetailView(foodId: item.id, outletId: item.outletId)
+        } label: {
+            CraveBrutalCard(padding: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    StallAwningStripe(primaryColor: isNight ? GagColors.craveSun : GagColors.brandOrange, height: 12)
+
+                    HStack(spacing: GagShapes.spacingM) {
+                        Group {
+                            if let urlString = item.imageUrl, let url = URL(string: urlString) {
+                                AsyncImage(url: url) { phase in
+                                    switch phase {
+                                    case .success(let image): image.resizable().scaledToFill()
+                                    default: featuredThumbPlaceholder
+                                    }
+                                }
+                            } else {
+                                featuredThumbPlaceholder
+                            }
+                        }
+                        .frame(width: 88, height: 88)
+                        .clipped()
+                        .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
+                        .overlay(
+                            GagShapes.cornerRadius(GagShapes.radiusLarge)
+                                .stroke(GagColors.ink, lineWidth: 1.5)
+                        )
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 6) {
+                                CraveSticker(
+                                    text: isNight ? "NIGHT STAGE" : "MAIN STAGE",
+                                    tint: isNight ? GagColors.craveSun : GagColors.craveChartreuse,
+                                    rotationDegrees: -1.5
+                                )
+                                Text("\(item.prepTimeMinutes) MIN")
+                                    .font(GagTypography.eyebrow)
+                                    .foregroundStyle(GagColors.onSurfaceVariant)
+                            }
+
+                            Text(item.name)
+                                .font(GagTypography.titleMedium)
+                                .foregroundStyle(GagColors.onSurface)
+                                .lineLimit(2)
+
+                            HStack {
+                                Text(item.outletName)
+                                    .font(GagTypography.bodySmall)
+                                    .foregroundStyle(GagColors.onSurfaceVariant)
+                                    .lineLimit(1)
+                                Spacer()
+                                Button {
+                                    quickAdd?.quickAdd(item)
+                                } label: {
+                                    Text("\(Formatters.price(item.price)) · Grab!")
+                                        .font(GagTypography.labelMedium)
+                                        .foregroundStyle(GagColors.inkFixed)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .background(GagColors.craveChartreuse)
+                                        .clipShape(Capsule())
+                                        .overlay(Capsule().stroke(GagColors.inkFixed, lineWidth: 1.5))
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(!item.isAvailable)
+                            }
+                        }
+                    }
+                    .padding(GagShapes.spacingM)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("homeMainStageCard")
+    }
+
+    private var featuredThumbPlaceholder: some View {
+        ZStack {
+            GagColors.surfaceVariant
+            Image(systemName: "flame.fill")
+                .font(.system(size: 26))
+                .foregroundStyle(GagColors.brandOrange)
+        }
     }
 
     private func activeOrderCard(_ order: Order) -> some View {
@@ -339,14 +482,28 @@ struct HomeView: View {
 
     private func outletsSection(_ outlets: [Outlet]) -> some View {
         VStack(alignment: .leading, spacing: GagShapes.spacingM) {
-            CraveHeading(
-                eyebrow: "CAMPUS KITCHENS",
-                title: "Outlets near you",
-                actionTitle: outlets.isEmpty ? nil : "See all",
-                onAction: outlets.isEmpty ? nil : { }
-            )
-            .overlay(alignment: .trailing) {
+            HStack(alignment: .bottom, spacing: GagShapes.spacingS) {
+                CraveHeading(
+                    eyebrow: "CAMPUS KITCHENS",
+                    title: "Open Stalls",
+                    actionTitle: nil,
+                    onAction: nil
+                )
+                Spacer()
                 if !outlets.isEmpty {
+                    Button("Quad Map") {
+                        showQuadMap = true
+                    }
+                    .font(GagTypography.labelLarge)
+                    .foregroundStyle(GagColors.onSurface)
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 36)
+                    .background(GagColors.craveAqua)
+                    .clipShape(Capsule())
+                    .overlay(Capsule().stroke(GagColors.inkFixed, lineWidth: 1.5))
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("openQuadMapButton")
+
                     NavigationLink {
                         OutletListView(outlets: outlets)
                     } label: {
@@ -354,7 +511,7 @@ struct HomeView: View {
                             .font(GagTypography.labelLarge)
                             .foregroundStyle(GagColors.brandOrange)
                             .frame(minHeight: 44)
-                            .background(GagColors.background)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("seeAllOutletsButton")
@@ -531,8 +688,10 @@ struct OutletCard: View {
     let outlet: Outlet
 
     var body: some View {
-        CraveBrutalCard(padding: 10) {
+        CraveBrutalCard(padding: 0) {
             VStack(alignment: .leading, spacing: GagShapes.spacingS) {
+                StallAwningStripe(primaryColor: GagColors.stallAccent(named: outlet.stallAccent), height: 10)
+
                 ZStack(alignment: .topTrailing) {
                     Group {
                         if let urlString = outlet.imageUrl, let url = URL(string: urlString) {
@@ -548,30 +707,33 @@ struct OutletCard: View {
                             placeholder
                         }
                     }
-                    .frame(width: 162, height: 112)
+                    .frame(width: 162, height: 104)
                     .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
                     .overlay(
                         GagShapes.cornerRadius(GagShapes.radiusMedium)
                             .stroke(GagColors.ink, lineWidth: 1)
                     )
 
-                    CraveStateBadge(
+                    CraveSticker(
                         text: outlet.isOpen ? "Open" : "Closed",
-                        tint: outlet.isOpen ? GagColors.success : GagColors.error
+                        tint: outlet.isOpen ? GagColors.craveChartreuse : GagColors.craveRedSoft,
+                        rotationDegrees: 2
                     )
                     .padding(6)
                 }
+                .padding(.horizontal, 10)
 
                 Text(outlet.name)
                     .font(GagTypography.titleSmall)
                     .foregroundStyle(GagColors.onSurface)
                     .lineLimit(1)
                     .frame(width: 162, alignment: .leading)
+                    .padding(.horizontal, 10)
 
                 HStack(spacing: 4) {
                     Image(systemName: "location.fill")
                         .font(.system(size: 10))
-                    Text(outlet.location.building)
+                    Text(outlet.displayZone)
                         .font(GagTypography.labelSmall)
                     Spacer(minLength: 4)
                     if outlet.rating > 0 {
@@ -585,6 +747,7 @@ struct OutletCard: View {
                 }
                 .foregroundStyle(GagColors.onSurfaceVariant)
                 .frame(width: 162, alignment: .leading)
+                .padding([.horizontal, .bottom], 10)
             }
         }
     }

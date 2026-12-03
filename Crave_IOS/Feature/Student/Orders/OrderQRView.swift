@@ -56,11 +56,20 @@ struct OrderQRView: View {
         case .loaded(let token, let expiresAt):
             VStack(spacing: GagShapes.spacingL) {
                 Spacer()
+                CraveSticker(text: "CAMPUS PICKUP PASS", tint: GagColors.craveChartreuse)
                 CraveBrutalCard {
-                    QRCodeView(content: token)
+                    VStack(spacing: GagShapes.spacingM) {
+                        QRCodeView(content: token)
+                        Rectangle()
+                            .stroke(style: StrokeStyle(lineWidth: 1.5, dash: [5, 5]))
+                            .foregroundStyle(GagColors.outline)
+                            .frame(height: 1)
+                        Text("TOKEN • \(String(token.suffix(12)).uppercased())")
+                            .font(GagTypography.mono)
+                            .foregroundStyle(GagColors.onSurface)
+                    }
                 }
-                CraveBlob(systemImage: "checkmark", tint: GagColors.craveChartreuse, size: 54)
-                Text("Show this QR to the outlet staff")
+                Text("Show QR at Stall Counter")
                     .font(GagTypography.titleMedium)
                     .foregroundStyle(GagColors.onSurface)
                 if let expiresAt, !expiresAt.isEmpty {
@@ -68,17 +77,10 @@ struct OrderQRView: View {
                         .font(GagTypography.bodySmall)
                         .foregroundStyle(GagColors.onSurfaceVariant)
                 } else {
-                    Text("This QR code expires automatically")
+                    Text("This QR code expires automatically after 2 hours")
                         .font(GagTypography.bodySmall)
                         .foregroundStyle(GagColors.onSurfaceVariant)
                 }
-                Text(String(token.suffix(12)))
-                    .font(.system(.body, design: .monospaced))
-                    .foregroundStyle(GagColors.onSurfaceVariant)
-                    .padding(.horizontal, GagShapes.spacingM)
-                    .padding(.vertical, GagShapes.spacingS)
-                    .background(GagColors.surfaceVariant)
-                    .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
                 Spacer()
             }
             .padding(GagShapes.spacingL)

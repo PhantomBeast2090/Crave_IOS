@@ -3,6 +3,10 @@ import SwiftUI
 /// Typography scale ported from Android (`core/ui/theme/Typography.kt`),
 /// backed by `Space Grotesk` and `DM Mono` with Dynamic Type scaling.
 nonisolated enum GagTypography {
+    // Brand expressive display (Orbit — Campus Street Market headers)
+    static let brandDisplay = CraveFonts.orbitScaled(size: 28, relativeTo: .title)
+    static let brandCompact = CraveFonts.orbitScaled(size: 20, relativeTo: .title3)
+
     // Display (Space Grotesk Bold / ExtraBold)
     static let displayLarge = CraveFonts.grotesk(size: 36, weight: .heavy, relativeTo: .largeTitle)
     static let displayMedium = CraveFonts.grotesk(size: 30, weight: .bold, relativeTo: .title)

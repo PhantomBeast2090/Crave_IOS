@@ -480,15 +480,13 @@ struct CheckoutView: View {
         ScrollView {
             VStack(spacing: GagShapes.spacingL) {
                 VStack(spacing: GagShapes.spacingM) {
-                    CraveBlob(systemImage: "checkmark", tint: GagColors.craveChartreuse, size: 78)
-                    Text("ORDER CONFIRMED")
-                        .font(GagTypography.eyebrow)
-                        .tracking(1.2)
-                        .foregroundStyle(GagColors.onSurfaceVariant)
-                    Text("Order Placed!")
+                    WokCookingIllustration(status: .placed)
+                    CraveSticker(text: "TICKET #\(order.orderNumber)", tint: GagColors.craveChartreuse)
+                    Text("Order Sent to the Wok!")
                         .font(GagTypography.displaySmall)
                         .foregroundStyle(GagColors.onSurface)
-                    Text("Campus Checkout")
+                        .multilineTextAlignment(.center)
+                    Text(order.outletName.isEmpty ? "Campus Market Pickup" : "Pickup at \(order.outletName)")
                         .font(GagTypography.titleMedium)
                         .foregroundStyle(GagColors.brandOrange)
                 }

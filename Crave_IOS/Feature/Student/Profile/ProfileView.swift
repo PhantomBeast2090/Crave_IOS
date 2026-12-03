@@ -7,6 +7,7 @@ struct ProfileView: View {
     @State private var viewModel: ProfileViewModel?
     @State private var showSignOutConfirmation = false
     @State private var showEditProfile = false
+    @State private var showBrandIntro = false
 
     var body: some View {
         Group {
@@ -18,7 +19,15 @@ struct ProfileView: View {
         }
         .background(GagColors.background)
         .navigationTitle("Profile")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                MarketThemeToggleButton()
+            }
+        }
         .task { await setupViewModel() }
+        .fullScreenCover(isPresented: $showBrandIntro) {
+            BrandIntroSplashOverlay()
+        }
         .sheet(isPresented: $showEditProfile) {
             if let user = viewModel?.user {
                 NavigationStack {
@@ -73,6 +82,20 @@ struct ProfileView: View {
                 NavigationLink { MyTicketsView() } label: { menuRow("lifepreserver", "My Support Tickets") }
             }
 
+            Section("Market Experience") {
+                NavigationLink {
+                    MarketAtmospherePreviewView()
+                } label: {
+                    menuRow("sparkles", "Day ↔ Night Atmosphere")
+                }
+
+                Button {
+                    showBrandIntro = true
+                } label: {
+                    menuRow("play.circle.fill", "Replay Animated Brand Intro")
+                }
+            }
+
             Section("App") {
                 NavigationLink { NotificationsView() } label: { menuRow("bell", "Notifications") }
                 NavigationLink { SettingsView() } label: { menuRow("gearshape", "Settings") }
@@ -100,6 +123,14 @@ struct ProfileView: View {
     private func userHeader(_ user: User) -> some View {
         CraveBrutalCard {
             VStack(alignment: .leading, spacing: GagShapes.spacingM) {
+                HStack {
+                    CraveSticker(text: "CAMPUS PASS", tint: GagColors.craveChartreuse, rotationDegrees: -1.5)
+                    Spacer()
+                    Text("SRM KTR")
+                        .font(GagTypography.eyebrow)
+                        .foregroundStyle(GagColors.onSurfaceVariant)
+                }
+
                 HStack(spacing: GagShapes.spacingL) {
                     ZStack {
                         Circle()

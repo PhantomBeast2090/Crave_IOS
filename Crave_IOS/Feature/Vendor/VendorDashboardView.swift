@@ -18,6 +18,11 @@ struct VendorDashboardView: View {
         }
         .background(AppTheme.screenBackground)
         .navigationTitle("Vendor Dashboard")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                MarketThemeToggleButton()
+            }
+        }
         .task {
             await setupViewModel()
             await pollDashboard()

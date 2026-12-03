@@ -56,6 +56,13 @@ nonisolated struct OutletDto: Decodable, Sendable {
     let operatingHours: OperatingHoursDto?
     let rating: Double
     let totalReviews: Int
+    let campusZone: String?
+    let stallTagline: String?
+    let stallAccent: String?
+    let mapX: Double?
+    let mapY: Double?
+    let estimatedWaitMinutes: Int?
+    let currentQueueSize: Int?
 
     enum CodingKeys: String, CodingKey {
         case id, name, description, phone, building, floor, latitude, longitude, rating
@@ -66,6 +73,13 @@ nonisolated struct OutletDto: Decodable, Sendable {
         case locationDescription = "location_description"
         case operatingHours = "operating_hours"
         case totalReviews = "total_reviews"
+        case campusZone = "campus_zone"
+        case stallTagline = "stall_tagline"
+        case stallAccent = "stall_accent"
+        case mapX = "map_x"
+        case mapY = "map_y"
+        case estimatedWaitMinutes = "estimated_wait_minutes"
+        case currentQueueSize = "current_queue_size"
     }
 
     init(from decoder: any Decoder) throws {
@@ -86,6 +100,13 @@ nonisolated struct OutletDto: Decodable, Sendable {
         operatingHours = try? c.decodeIfPresent(OperatingHoursDto.self, forKey: .operatingHours)
         rating = Self.flexDouble(c, key: .rating) ?? 0
         totalReviews = Self.flexInt(c, key: .totalReviews)
+        campusZone = try? c.decodeIfPresent(String.self, forKey: .campusZone)
+        stallTagline = try? c.decodeIfPresent(String.self, forKey: .stallTagline)
+        stallAccent = try? c.decodeIfPresent(String.self, forKey: .stallAccent)
+        mapX = Self.flexDouble(c, key: .mapX)
+        mapY = Self.flexDouble(c, key: .mapY)
+        estimatedWaitMinutes = try? c.decodeIfPresent(Int.self, forKey: .estimatedWaitMinutes)
+        currentQueueSize = try? c.decodeIfPresent(Int.self, forKey: .currentQueueSize)
     }
 
     private static func flexDouble(_ c: KeyedDecodingContainer<CodingKeys>, key: CodingKeys) -> Double? {

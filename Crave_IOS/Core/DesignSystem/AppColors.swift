@@ -60,6 +60,8 @@ nonisolated enum GagColors {
     static let craveAqua = Color(hex: 0x8FE8DD)
     static let craveSun = Color(hex: 0xFFD44F)
     static let craveRedSoft = Color(hex: 0xFFE3E0)
+    static let marketSunset = Color(hex: 0x2D1622)
+    static let nightLanternGlow = Color(hex: 0xFF9F1C)
     static let craveTones: [Color] = [
         brandOrange,
         craveChartreuse,
@@ -68,19 +70,33 @@ nonisolated enum GagColors {
         craveSun
     ]
 
-    // ─── Adaptive surfaces (dark + light) ─────────────────────────
-    static let background = Color(light: 0xF5F1EA, dark: 0x141312)
-    static let surface = Color(light: 0xFFFDF9, dark: 0x1E1C1A)
-    static let surfaceVariant = Color(light: 0xE9E1D5, dark: 0x2A2724)
-    static let surfaceHighest = Color(light: 0xDDD4C6, dark: 0x353230)
-    static let outline = Color(light: 0xD8D0C6, dark: 0x4A4540)
-    static let outlineVariant = Color(light: 0xE6DFD4, dark: 0x33302C)
+    /// Maps an optional backend `stall_accent` key to a Stitch Paper+Ink market tint.
+    static func stallAccent(named name: String?, fallbackIndex: Int = 0) -> Color {
+        switch name?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "orange": return brandOrange
+        case "chartreuse": return craveChartreuse
+        case "lavender": return craveLavender
+        case "aqua": return craveAqua
+        case "sun": return craveSun
+        default:
+            let safeIndex = abs(fallbackIndex) % craveTones.count
+            return craveTones[safeIndex]
+        }
+    }
+
+    // ─── Adaptive surfaces (Day Market Paper vs Night Market Espresso) ───
+    static let background = Color(light: 0xE9E1D5, dark: 0x000000)
+    static let surface = Color(light: 0xFFFDF9, dark: 0x111111)
+    static let surfaceVariant = Color(light: 0xDFD5C5, dark: 0x1C1C1E)
+    static let surfaceHighest = Color(light: 0xD4C8B6, dark: 0x262629)
+    static let outline = Color(light: 0xC9BEB0, dark: 0x2C2C2E)
+    static let outlineVariant = Color(light: 0xDFD5C5, dark: 0x1F1F22)
 
     // ─── Adaptive text ────────────────────────────────────────────
     static let onBackground = Color(light: 0x1C1B1A, dark: 0xF5F1EA)
-    static let onSurface = Color(light: 0x1C1B1A, dark: 0xEFE9E0)
-    static let onSurfaceVariant = Color(light: 0x77716B, dark: 0xA39C93)
-    static let onSurfaceDim = Color(light: 0xA69E95, dark: 0x6B655E)
+    static let onSurface = Color(light: 0x1C1B1A, dark: 0xF5F1EA)
+    static let onSurfaceVariant = Color(light: 0x57534E, dark: 0xA1A1AA)
+    static let onSurfaceDim = Color(light: 0x78716C, dark: 0x71717A)
 
     // ─── Semantic ─────────────────────────────────────────────────
     static let success = Color(light: 0x4E8A1E, dark: 0x7BD13A)

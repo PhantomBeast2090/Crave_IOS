@@ -59,14 +59,17 @@ struct AdminFlow: View {
     @ToolbarContentBuilder
     private var signOutToolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
-            Button {
-                showSignOutConfirmation = true
-            } label: {
-                Image(systemName: "rectangle.portrait.and.arrow.right")
-                    .foregroundStyle(GagColors.error)
-                    .frame(minWidth: 44, minHeight: 44)
+            HStack(spacing: GagShapes.spacingXS) {
+                MarketThemeToggleButton()
+                Button {
+                    showSignOutConfirmation = true
+                } label: {
+                    Image(systemName: "rectangle.portrait.and.arrow.right")
+                        .foregroundStyle(GagColors.error)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .accessibilityLabel("Sign Out")
             }
-            .accessibilityLabel("Sign Out")
         }
     }
 

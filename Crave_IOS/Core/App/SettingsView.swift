@@ -37,9 +37,9 @@ struct SettingsView: View {
                             .frame(width: 22)
                             .foregroundStyle(GagColors.brandOrange)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("App Theme")
+                            Text("Market Appearance")
                                 .foregroundStyle(GagColors.onSurface)
-                            Text(themeManager.mode.displayName)
+                            Text(themeManager.mode.marketDisplayName)
                                 .font(GagTypography.bodySmall)
                                 .foregroundStyle(GagColors.onSurfaceVariant)
                         }
@@ -50,6 +50,13 @@ struct SettingsView: View {
                     }
                 }
                 .buttonStyle(.plain)
+
+                NavigationLink {
+                    MarketAtmospherePreviewView()
+                } label: {
+                    Label("Day ↔ Night Market Explorer", systemImage: "sun.horizon.fill")
+                        .foregroundStyle(GagColors.onSurface)
+                }
             }
 
             Section("Support") {
@@ -87,7 +94,7 @@ struct SettingsView: View {
         }
         .confirmationDialog("Select Theme", isPresented: $showThemePicker, titleVisibility: .visible) {
             ForEach(AppThemeMode.allCases, id: \.self) { mode in
-                Button(mode.displayName) {
+                Button(mode.marketDisplayName) {
                     themeManager.mode = mode
                 }
             }

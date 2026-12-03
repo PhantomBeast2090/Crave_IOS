@@ -1,6 +1,6 @@
 import Foundation
 
-/// A food outlet / canteen.
+/// A food outlet / canteen (street-market stall in Crave's UI).
 nonisolated struct Outlet: Sendable, Hashable, Identifiable {
     let id: String
     let name: String
@@ -18,7 +18,67 @@ nonisolated struct Outlet: Sendable, Hashable, Identifiable {
     let isActive: Bool
     let phone: String?
 
+    // Optional Campus Street Market metadata (migration 017, safely nil when absent).
+    let campusZone: String?
+    let stallTagline: String?
+    let stallAccent: String?
+    let mapX: Double?
+    let mapY: Double?
+
+    init(
+        id: String,
+        name: String,
+        description: String,
+        imageUrl: String?,
+        location: OutletLocation,
+        isOpen: Bool,
+        operatingHours: OperatingHours,
+        currentQueueSize: Int,
+        estimatedWaitMinutes: Int,
+        categories: [String],
+        rating: Double,
+        totalReviews: Int,
+        vendorId: String,
+        isActive: Bool,
+        phone: String?,
+        campusZone: String? = nil,
+        stallTagline: String? = nil,
+        stallAccent: String? = nil,
+        mapX: Double? = nil,
+        mapY: Double? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.description = description
+        self.imageUrl = imageUrl
+        self.location = location
+        self.isOpen = isOpen
+        self.operatingHours = operatingHours
+        self.currentQueueSize = currentQueueSize
+        self.estimatedWaitMinutes = estimatedWaitMinutes
+        self.categories = categories
+        self.rating = rating
+        self.totalReviews = totalReviews
+        self.vendorId = vendorId
+        self.isActive = isActive
+        self.phone = phone
+        self.campusZone = campusZone
+        self.stallTagline = stallTagline
+        self.stallAccent = stallAccent
+        self.mapX = mapX
+        self.mapY = mapY
+    }
+
     var queueLevel: QueueLevel { QueueLevel.fromQueueSize(currentQueueSize) }
+
+    /// Concise campus zone display label derived from `campusZone` or `location.building`.
+    var displayZone: String {
+        if let campusZone, !campusZone.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return campusZone
+        }
+        let b = location.building.trimmingCharacters(in: .whitespacesAndNewlines)
+        return b.isEmpty ? "SRM KTR Campus" : b
+    }
 }
 
 nonisolated struct OutletLocation: Sendable, Hashable {

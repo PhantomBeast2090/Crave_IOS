@@ -3,8 +3,16 @@ import SwiftUI
 /// Order history tab — active + past orders from the backend (mirrors
 /// Android OrderHistoryScreen).
 struct OrderHistoryView: View {
+    enum Filter: String, CaseIterable, Identifiable {
+        case all = "ALL"
+        case live = "LIVE"
+        case history = "HISTORY"
+        var id: String { rawValue }
+    }
+
     @Environment(AppState.self) private var appState
     @State private var viewModel: OrderHistoryViewModel?
+    @State private var filter: Filter = .all
 
     var body: some View {
         Group {
@@ -49,12 +57,32 @@ struct OrderHistoryView: View {
                 .padding(.top, 120)
             } else {
                 ScrollView {
-                    LazyVStack(spacing: GagShapes.spacingM) {
-                        if !viewModel.activeOrders.isEmpty {
-                            orderSection(title: "Active Orders", orders: viewModel.activeOrders)
+                    VStack(spacing: GagShapes.spacingM) {
+                        FestivalMarqueeBanner(openStallCount: viewModel.activeOrders.count, subtitle: "LIVE ORDERS & PICKUP PASS")
+                            .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
+
+                        Picker("Orders Filter", selection: $filter) {
+                            ForEach(Filter.allCases) { f in
+                                Text(f.rawValue).tag(f)
+                            }
                         }
-                        if !viewModel.pastOrders.isEmpty {
-                            orderSection(title: "Past Orders", orders: viewModel.pastOrders)
+                        .pickerStyle(.segmented)
+
+                        LazyVStack(spacing: GagShapes.spacingM) {
+                            if filter != .history && !viewModel.activeOrders.isEmpty {
+                                orderSection(title: "Live Kitchen Tickets", orders: viewModel.activeOrders)
+                            }
+                            if filter != .live && !viewModel.pastOrders.isEmpty {
+                                orderSection(title: "Past Market Orders", orders: viewModel.pastOrders)
+                            }
+                            if (filter == .live && viewModel.activeOrders.isEmpty) || (filter == .history && viewModel.pastOrders.isEmpty) {
+                                GagEmptyView(
+                                    icon: "shippingbox",
+                                    title: filter == .live ? "No live orders" : "No past orders",
+                                    message: filter == .live ? "Stalls around the quad are firing up. Grab a bite to get your pickup ticket!" : "Completed orders will appear here."
+                                )
+                                .padding(.top, GagShapes.spacingXL)
+                            }
                         }
                     }
                     .padding(GagShapes.spacingL)

@@ -59,6 +59,29 @@ struct CartView: View {
         } else if let cart = viewModel.cart {
             List {
                 Section {
+                    CravePanel(
+                        background: GagColors.craveChartreuse.opacity(0.22),
+                        borderColor: GagColors.ink,
+                        cornerRadius: GagShapes.radiusLarge,
+                        padding: GagShapes.spacingM
+                    ) {
+                        HStack(spacing: GagShapes.spacingS) {
+                            Image(systemName: "storefront.fill")
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(GagColors.brandOrange)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("YOUR MARKET TRAY · SINGLE STALL")
+                                    .font(GagTypography.eyebrow)
+                                    .foregroundStyle(GagColors.onSurfaceVariant)
+                                Text("Ordering from \(cart.outletName.isEmpty ? "Stall" : cart.outletName). One stall per pickup ticket.")
+                                    .font(GagTypography.bodySmall)
+                                    .foregroundStyle(GagColors.onSurface)
+                            }
+                        }
+                    }
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+
                     outletHeader(cart)
                     ForEach(cart.items) { item in
                         CartItemRow(item: item, viewModel: viewModel)
@@ -66,22 +89,17 @@ struct CartView: View {
                 }
 
                 Section {
-                    VStack(spacing: GagShapes.spacingM) {
-                        SummaryRow(label: "Subtotal", value: viewModel.subtotal)
-                        SummaryRow(label: "GST (5%)", value: viewModel.tax)
-                        Divider()
-                        SummaryRow(label: "Total", value: viewModel.total, isTotal: true)
-                        Text("Estimated prep time ~\(cart.estimatedPrepMinutes) minutes")
-                            .font(GagTypography.mono)
-                            .foregroundStyle(GagColors.amberDark)
+                    CraveBrutalCard(padding: GagShapes.spacingL) {
+                        VStack(spacing: GagShapes.spacingM) {
+                            SummaryRow(label: "Item Subtotal", value: viewModel.subtotal)
+                            SummaryRow(label: "Campus Tax (5%)", value: viewModel.tax)
+                            Divider()
+                            SummaryRow(label: "Total Payable", value: viewModel.total, isTotal: true)
+                            Text("Estimated prep time ~\(cart.estimatedPrepMinutes) minutes")
+                                .font(GagTypography.mono)
+                                .foregroundStyle(GagColors.amberDark)
+                        }
                     }
-                    .padding(GagShapes.spacingL)
-                    .background(GagColors.surface)
-                    .clipShape(GagShapes.cornerRadius(GagShapes.radiusXLarge))
-                    .overlay(
-                        GagShapes.cornerRadius(GagShapes.radiusXLarge)
-                            .stroke(GagColors.ink, lineWidth: 1.5)
-                    )
                     .padding(.vertical, GagShapes.spacingS)
                 }
                 .listRowBackground(Color.clear)

@@ -131,67 +131,75 @@ struct OutletDetailView: View {
     }
 
     private func outletHeader(_ outlet: Outlet) -> some View {
-        ZStack(alignment: .bottomLeading) {
-            Group {
-                if let urlString = outlet.imageUrl, let url = URL(string: urlString) {
-                    AsyncImage(url: url) { phase in
-                        switch phase {
-                        case .success(let image):
-                            image.resizable().scaledToFill()
-                        default:
-                            headerPlaceholder
+        VStack(spacing: 0) {
+            StallAwningStripe(primaryColor: GagColors.stallAccent(named: outlet.stallAccent), height: 14)
+
+            ZStack(alignment: .bottomLeading) {
+                Group {
+                    if let urlString = outlet.imageUrl, let url = URL(string: urlString) {
+                        AsyncImage(url: url) { phase in
+                            switch phase {
+                            case .success(let image):
+                                image.resizable().scaledToFill()
+                            default:
+                                headerPlaceholder
+                            }
+                        }
+                    } else {
+                        headerPlaceholder
+                    }
+                }
+                .frame(height: 190)
+                .clipped()
+
+                LinearGradient(
+                    colors: [.clear, Color.black.opacity(0.75)],
+                    startPoint: .center,
+                    endPoint: .bottom
+                )
+                .frame(height: 190)
+
+                VStack(alignment: .leading, spacing: GagShapes.spacingS) {
+                    HStack {
+                        Text(outlet.name)
+                            .font(GagTypography.titleLarge)
+                            .foregroundStyle(.white)
+                        Spacer()
+                        CraveSticker(
+                            text: outlet.isOpen ? "Open" : "Pre-order",
+                            tint: outlet.isOpen ? GagColors.craveChartreuse : GagColors.craveSun,
+                            rotationDegrees: 2
+                        )
+                    }
+
+                    let tagline = outlet.stallTagline ?? outlet.description
+                    if !tagline.isEmpty {
+                        Text(tagline)
+                            .font(GagTypography.bodyMedium)
+                            .foregroundStyle(.white.opacity(0.9))
+                            .lineLimit(2)
+                    }
+
+                    HStack(spacing: GagShapes.spacingM) {
+                        Label(outlet.displayZone, systemImage: "location.fill")
+                        if !outlet.location.floor.isEmpty {
+                            Label("Floor \(outlet.location.floor)", systemImage: "building.2.fill")
+                        }
+                        if outlet.rating > 0 {
+                            Label(String(format: "%.1f", outlet.rating), systemImage: "star.fill")
+                                .foregroundStyle(GagColors.amber)
                         }
                     }
-                } else {
-                    headerPlaceholder
-                }
-            }
-            .frame(height: 200)
-            .clipped()
-            
-            LinearGradient(
-                colors: [.clear, Color.black.opacity(0.7)],
-                startPoint: .center,
-                endPoint: .bottom
-            )
-            .frame(height: 200)
-            
-            VStack(alignment: .leading, spacing: GagShapes.spacingS) {
-                HStack {
-                    Text(outlet.name)
-                        .font(GagTypography.titleLarge)
-                        .foregroundStyle(.white)
-                    Spacer()
-                    CraveStateBadge(
-                        text: outlet.isOpen ? "Open" : "Pre-order",
-                        tint: outlet.isOpen ? GagColors.success : GagColors.warning
-                    )
-                }
-                
-                Text(outlet.description)
-                    .font(GagTypography.bodyMedium)
+                    .font(GagTypography.labelMedium)
                     .foregroundStyle(.white.opacity(0.9))
-                    .lineLimit(2)
-                
-                HStack(spacing: GagShapes.spacingM) {
-                    Label(outlet.location.building, systemImage: "location.fill")
-                    if !outlet.location.floor.isEmpty {
-                        Label("Floor \(outlet.location.floor)", systemImage: "building.2.fill")
-                    }
-                    if outlet.rating > 0 {
-                        Label(String(format: "%.1f", outlet.rating), systemImage: "star.fill")
-                            .foregroundStyle(GagColors.amber)
-                    }
                 }
-                .font(GagTypography.labelMedium)
-                .foregroundStyle(.white.opacity(0.9))
+                .padding(GagShapes.spacingL)
             }
-            .padding(GagShapes.spacingL)
         }
         .clipShape(GagShapes.cornerRadius(GagShapes.radiusXXLarge))
         .overlay(
             GagShapes.cornerRadius(GagShapes.radiusXXLarge)
-                .stroke(GagColors.ink, lineWidth: 1.5)
+                .stroke(GagColors.ink, lineWidth: 2)
         )
         .padding(.horizontal, GagShapes.pagePadding)
     }

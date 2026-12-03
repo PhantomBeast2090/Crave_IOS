@@ -365,3 +365,119 @@ final class MigrationFoundationTests: XCTestCase {
         XCTAssertEqual(vm.actionError, "Unauthorized")
     }
 }
+
+// MARK: - Campus Street Market Design-to-Backend Integration Tests
+
+@MainActor
+final class CampusMarketTests: XCTestCase {
+    func testOutletDtoDecodesOptionalCampusMarketMetadata() throws {
+        let jsonWithMetadata = Data("""
+        {
+          "id": "out-1",
+          "name": "Java Green Wok",
+          "description": "Hand-pulled noodles",
+          "is_open": true,
+          "is_active": true,
+          "campus_zone": "Java Green Food Court",
+          "stall_tagline": "Midnight wok & dumplings",
+          "stall_accent": "chartreuse",
+          "map_x": 0.42,
+          "map_y": 0.68,
+          "estimated_wait_minutes": 12,
+          "current_queue_size": 4
+        }
+        """.utf8)
+
+        let decoded = try JSONDecoder().decode(OutletDto.self, from: jsonWithMetadata).toDomain()
+        XCTAssertEqual(decoded.campusZone, "Java Green Food Court")
+        XCTAssertEqual(decoded.stallTagline, "Midnight wok & dumplings")
+        XCTAssertEqual(decoded.stallAccent, "chartreuse")
+        XCTAssertEqual(decoded.mapX, 0.42)
+        XCTAssertEqual(decoded.mapY, 0.68)
+        XCTAssertEqual(decoded.estimatedWaitMinutes, 12)
+        XCTAssertEqual(decoded.currentQueueSize, 4)
+        XCTAssertEqual(decoded.displayZone, "Java Green Food Court")
+
+        let legacyJson = Data("""
+        {
+          "id": "out-2",
+          "name": "Sharjah Centre",
+          "description": "",
+          "is_open": true,
+          "is_active": true
+        }
+        """.utf8)
+        let legacyDecoded = try JSONDecoder().decode(OutletDto.self, from: legacyJson).toDomain()
+        XCTAssertNil(legacyDecoded.campusZone)
+        XCTAssertNil(legacyDecoded.mapX)
+        XCTAssertEqual(legacyDecoded.estimatedWaitMinutes, 0)
+        XCTAssertEqual(legacyDecoded.displayZone, "SRM KTR Campus")
+    }
+
+    func testSpatialMarketLayoutClampsServerCoordsAndProvidesDeterministicFallback() {
+        let withCoords = Outlet(
+            id: "o1",
+            name: "Sharjah Centre",
+            description: "",
+            imageUrl: nil,
+            location: OutletLocation(building: "North Quad", floor: "", description: "", latitude: nil, longitude: nil),
+            isOpen: true,
+            operatingHours: OperatingHours(openTime: "08:00", closeTime: "22:00", daysOpen: []),
+            currentQueueSize: 0,
+            estimatedWaitMinutes: 10,
+            categories: [],
+            rating: 4.5,
+            totalReviews: 12,
+            vendorId: "v1",
+            isActive: true,
+            phone: nil,
+            campusZone: "North Quad",
+            stallTagline: nil,
+            stallAccent: "orange",
+            mapX: 0.99,
+            mapY: 0.02
+        )
+        let clamped = SpatialMarketLayout.position(for: withCoords, index: 0, total: 9)
+        XCTAssertEqual(clamped.x, 0.88, accuracy: 0.0001)
+        XCTAssertEqual(clamped.y, 0.16, accuracy: 0.0001)
+
+        let fallback = Fixtures.outlet(id: "o2")
+        let p0 = SpatialMarketLayout.position(for: fallback, index: 0, total: 9)
+        let p1 = SpatialMarketLayout.position(for: fallback, index: 1, total: 9)
+        XCTAssertNotEqual(p0, p1)
+        XCTAssertTrue((0.12...0.88).contains(p0.x))
+        XCTAssertTrue((0.16...0.82).contains(p0.y))
+    }
+
+    func testThemeManagerDayNightTogglePreservesModeAndRawValues() {
+        XCTAssertEqual(AppThemeMode.system.rawValue, "SYSTEM")
+        XCTAssertEqual(AppThemeMode.light.rawValue, "LIGHT")
+        XCTAssertEqual(AppThemeMode.dark.rawValue, "DARK")
+        XCTAssertEqual(AppThemeMode.light.marketDisplayName, "Day Market")
+        XCTAssertEqual(AppThemeMode.dark.marketDisplayName, "Night Market")
+
+        let tm = ThemeManager.shared
+        let previousMode = tm.mode
+        let previousId = tm.transitionID
+        defer { tm.mode = previousMode }
+
+        tm.mode = .light
+        tm.toggleDayNight(currentScheme: .light)
+        XCTAssertEqual(tm.mode, .dark)
+        XCTAssertTrue(tm.transitionToNight)
+        XCTAssertEqual(tm.transitionID, previousId + 1)
+
+        tm.toggleDayNight(currentScheme: .dark)
+        XCTAssertEqual(tm.mode, .light)
+        XCTAssertFalse(tm.transitionToNight)
+    }
+
+    func testStallAccentMappingCoversAllAllowedTokens() {
+        XCTAssertEqual(GagColors.stallAccent(named: "orange"), GagColors.brandOrange)
+        XCTAssertEqual(GagColors.stallAccent(named: "chartreuse"), GagColors.craveChartreuse)
+        XCTAssertEqual(GagColors.stallAccent(named: "lavender"), GagColors.craveLavender)
+        XCTAssertEqual(GagColors.stallAccent(named: "aqua"), GagColors.craveAqua)
+        XCTAssertEqual(GagColors.stallAccent(named: "sun"), GagColors.craveSun)
+        XCTAssertEqual(GagColors.stallAccent(named: nil, fallbackIndex: 1), GagColors.craveChartreuse)
+    }
+}

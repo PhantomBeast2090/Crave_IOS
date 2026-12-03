@@ -98,15 +98,17 @@ struct OrderTrackingView: View {
 
     private func statusHero(_ status: OrderStatus) -> some View {
         let hero = Self.heroCopy(for: status)
-        return VStack(spacing: GagShapes.spacingS) {
-            CraveBlob(systemImage: hero.icon, tint: hero.tint, size: 72)
-            Text(hero.title)
-                .font(GagTypography.titleMedium)
-                .foregroundStyle(GagColors.onSurface)
-            OrderStatusBadge(status: status)
+        return CraveBrutalCard(padding: GagShapes.spacingL) {
+            VStack(spacing: GagShapes.spacingS) {
+                WokCookingIllustration(status: status)
+                Text(hero.title)
+                    .font(GagTypography.titleMedium)
+                    .foregroundStyle(GagColors.onSurface)
+                    .multilineTextAlignment(.center)
+                OrderStatusBadge(status: status)
+            }
+            .frame(maxWidth: .infinity)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, GagShapes.spacingM)
     }
 
     static func heroCopy(for status: OrderStatus) -> (icon: String, title: String, tint: Color) {

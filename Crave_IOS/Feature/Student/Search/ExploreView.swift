@@ -97,21 +97,27 @@ struct ExploreView: View {
     // MARK: - Header
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("EXPLORE")
-                .font(GagTypography.eyebrow)
-                .tracking(1.6)
-                .foregroundStyle(GagColors.onSurfaceVariant)
+        HStack(alignment: .bottom, spacing: GagShapes.spacingM) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("EXPLORE MARKET")
+                    .font(GagTypography.eyebrow)
+                    .tracking(1.6)
+                    .foregroundStyle(GagColors.onSurfaceVariant)
 
-            HStack(spacing: 0) {
-                Text("Find your ")
-                Text("bite.")
-                    .foregroundStyle(GagColors.brandOrange)
+                HStack(spacing: 0) {
+                    Text("Find your ")
+                    Text("bite.")
+                        .foregroundStyle(GagColors.brandOrange)
+                }
+                .font(GagTypography.displayLarge)
+                .foregroundStyle(GagColors.onSurface)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Find your bite.")
             }
-            .font(GagTypography.displayLarge)
-            .foregroundStyle(GagColors.onSurface)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("Find your bite.")
+
+            Spacer()
+
+            MarketThemeToggleButton()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 17)
@@ -277,6 +283,37 @@ struct ExploreView: View {
 
     private func discoveryHub(_ viewModel: SearchViewModel) -> some View {
         VStack(alignment: .leading, spacing: GagShapes.spacingL) {
+            NavigationLink {
+                SpatialMarketMapView(outlets: [])
+            } label: {
+                CraveBrutalCard(background: GagColors.craveAqua.opacity(0.28), padding: GagShapes.spacingM) {
+                    HStack(spacing: GagShapes.spacingM) {
+                        Image(systemName: "map.fill")
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundStyle(GagColors.inkFixed)
+                            .frame(width: 42, height: 42)
+                            .background(GagColors.craveAqua)
+                            .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
+                            .overlay(GagShapes.cornerRadius(GagShapes.radiusMedium).stroke(GagColors.inkFixed, lineWidth: 1.5))
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("QUAD MARKET MAP")
+                                .font(GagTypography.eyebrow)
+                                .foregroundStyle(GagColors.brandOrange)
+                            Text("Browse all campus stalls spatially")
+                                .font(GagTypography.titleSmall)
+                                .foregroundStyle(GagColors.onSurface)
+                        }
+                        Spacer()
+                        Image(systemName: "arrow.up.right")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(GagColors.onSurface)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 17)
+
             heading(eyebrow: "Start here", title: "What's the vibe?")
                 .padding(.horizontal, 17)
 

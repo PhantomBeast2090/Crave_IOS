@@ -134,14 +134,19 @@ nonisolated extension OutletDto {
                 closeTime: operatingHours.closeTime,
                 daysOpen: operatingHours.daysOpen
             ),
-            currentQueueSize: 0,  // Not in schema - Android also defaults to 0
-            estimatedWaitMinutes: 0,  // Not in schema - Android also defaults to 0
+            currentQueueSize: currentQueueSize ?? 0,
+            estimatedWaitMinutes: estimatedWaitMinutes ?? 0,
             categories: [],  // Not in schema - junction table not used
             rating: rating,
             totalReviews: totalReviews,
             vendorId: vendorId ?? "",
             isActive: isActive,
-            phone: phone
+            phone: phone,
+            campusZone: campusZone,
+            stallTagline: stallTagline,
+            stallAccent: stallAccent,
+            mapX: mapX,
+            mapY: mapY
         )
     }
 }

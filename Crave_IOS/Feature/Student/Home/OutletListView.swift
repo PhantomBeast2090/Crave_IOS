@@ -5,6 +5,8 @@ struct OutletListView: View {
     let outlets: [Outlet]
     @State private var searchQuery = ""
     @State private var openOnly = false
+    @State private var showMap = false
+    @State private var selectedMapOutletId: String?
 
     private var filteredOutlets: [Outlet] {
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -30,6 +32,12 @@ struct OutletListView: View {
                     )
                     .padding(.top, GagShapes.spacingXL)
                 } else {
+                    if showMap {
+                        SpatialMarketMapCanvasView(
+                            outlets: filteredOutlets,
+                            selectedOutletId: $selectedMapOutletId
+                        )
+                    }
                     LazyVStack(spacing: GagShapes.spacingM) {
                         ForEach(filteredOutlets) { outlet in
                             NavigationLink {
@@ -105,6 +113,12 @@ struct OutletListView: View {
                 .accessibilityIdentifier("outletListOpenFilter")
                 .accessibilityAddTraits(openOnly ? .isSelected : [])
             }
+
+            Picker("Layout", selection: $showMap) {
+                Text("LIST").tag(false)
+                Text("MAP").tag(true)
+            }
+            .pickerStyle(.segmented)
         }
     }
 

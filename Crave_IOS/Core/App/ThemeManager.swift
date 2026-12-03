@@ -2,7 +2,8 @@ import Foundation
 import Observation
 import SwiftUI
 
-/// App-wide appearance preference (mirrors Android ThemeMode SYSTEM/LIGHT/DARK).
+/// App-wide appearance preference (mirrors Android ThemeMode SYSTEM/LIGHT/DARK)
+/// paired with Crave Campus Street Market Day / Night Market branding.
 nonisolated enum AppThemeMode: String, Sendable, CaseIterable {
     case system = "SYSTEM"
     case light = "LIGHT"
@@ -13,6 +14,22 @@ nonisolated enum AppThemeMode: String, Sendable, CaseIterable {
         case .system: return "System"
         case .light: return "Light"
         case .dark: return "Dark"
+        }
+    }
+
+    var marketDisplayName: String {
+        switch self {
+        case .system: return "Auto (Campus Time)"
+        case .light: return "Day Market"
+        case .dark: return "Night Market"
+        }
+    }
+
+    var iconName: String {
+        switch self {
+        case .system: return "circle.lefthalf.filled"
+        case .light: return "sun.max.fill"
+        case .dark: return "moon.stars.fill"
         }
     }
 
@@ -38,6 +55,11 @@ final class ThemeManager {
         }
     }
 
+    /// Monotonic token observed by `MarketThemeTransitionOverlay` to trigger a
+    /// brief animated Day ↔ Night atmospheric sweep on manual toggles.
+    private(set) var transitionID: Int = 0
+    private(set) var transitionToNight: Bool = false
+
     private init() {
         // QA/UI-test override: `-crave-appearance light|dark|system`.
         // Documented for screenshots and automated verification; the stored
@@ -54,4 +76,28 @@ final class ThemeManager {
     }
 
     var colorScheme: ColorScheme? { mode.colorScheme }
+
+    func isNightMarket(for currentScheme: ColorScheme) -> Bool {
+        switch mode {
+        case .dark: return true
+        case .light: return false
+        case .system: return currentScheme == .dark
+        }
+    }
+
+    /// One-tap Day Market ↔ Night Market toggle with atmospheric sweep token.
+    func toggleDayNight(currentScheme: ColorScheme) {
+        let goingNight = !isNightMarket(for: currentScheme)
+        transitionToNight = goingNight
+        transitionID &+= 1
+        mode = goingNight ? .dark : .light
+    }
+
+    /// Explicit mode selection with animated sweep when shifting light/dark polarity.
+    func setMode(_ newMode: AppThemeMode, currentScheme: ColorScheme) {
+        guard newMode != mode else { return }
+        transitionToNight = (newMode == .dark) || (newMode == .system && currentScheme == .light)
+        transitionID &+= 1
+        mode = newMode
+    }
 }
