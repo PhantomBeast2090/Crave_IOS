@@ -211,10 +211,24 @@ final class FakeCart: CartRepository, @unchecked Sendable {
 final class FakeSheet: PaymentSheetProvider {
     var result: RazorpaySheetResult = .cancelled
     var abandonCount = 0
+    private(set) var lastKeyId: String?
+    private(set) var lastAmountPaise: Int?
+    private(set) var lastCurrency: String?
+    private(set) var lastOrderId: String?
+    private(set) var lastOutletName: String?
+    private(set) var lastEmail: String?
+    private(set) var lastPhone: String?
     nonisolated init() {}
-    func pay(keyId: String, amountPaise: Int, razorpayOrderId: String,
-             outletName: String, email: String?) async -> RazorpaySheetResult {
-        result
+    func pay(keyId: String, amountPaise: Int, currency: String, razorpayOrderId: String,
+             outletName: String, email: String?, phone: String?) async -> RazorpaySheetResult {
+        lastKeyId = keyId
+        lastAmountPaise = amountPaise
+        lastCurrency = currency
+        lastOrderId = razorpayOrderId
+        lastOutletName = outletName
+        lastEmail = email
+        lastPhone = phone
+        return result
     }
     func abandon() { abandonCount += 1 }
 }

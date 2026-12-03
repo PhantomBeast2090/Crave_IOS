@@ -86,12 +86,16 @@ final class CheckoutViewModelTests: XCTestCase {
         }
         XCTAssertEqual(cartRepo.clearCount, 0, "cart must survive failed verification")
         XCTAssertTrue(orders.cancelledIds.isEmpty)
+        XCTAssertTrue(vm.isPendingVerification)
+        XCTAssertEqual(vm.pendingVerificationOrderId, orders.placedOrders.first?.id)
 
         await vm.retryAfterError() // must re-verify, not cancel + re-place
 
         if case .success = vm.flowState {} else {
             return XCTFail("expected success after re-verify, got \(vm.flowState)")
         }
+        XCTAssertFalse(vm.isPendingVerification)
+        XCTAssertNil(vm.pendingVerificationOrderId)
         XCTAssertTrue(orders.cancelledIds.isEmpty, "must not cancel a possibly-captured order")
         XCTAssertEqual(orders.placedOrders.count, 1, "must not place a second order")
         XCTAssertEqual(payments.verifyCalls.count, 2)
@@ -181,8 +185,8 @@ final class CheckoutViewModelTests: XCTestCase {
         @MainActor
         final class HungSheet: PaymentSheetProvider {
             private(set) var abandoned = false
-            func pay(keyId: String, amountPaise: Int, razorpayOrderId: String,
-                     outletName: String, email: String?) async -> RazorpaySheetResult {
+            func pay(keyId: String, amountPaise: Int, currency: String, razorpayOrderId: String,
+                     outletName: String, email: String?, phone: String?) async -> RazorpaySheetResult {
                 // Never resolves until abandoned (killed native sheet).
                 while !abandoned { try? await Task.sleep(nanoseconds: 10_000_000) }
                 return .cancelled
@@ -305,5 +309,141 @@ final class CheckoutViewModelTests: XCTestCase {
             return XCTFail("expected timeout error, got \(vm.slotsState)")
         }
         XCTAssertTrue(message.contains("timed out"), message)
+    }
+
+    func testSheetReceivesCurrencyAndPrefillPhoneFromViewModel() async {
+        let orders = FakeOrders()
+        let payments = FakePayments()
+        let repo = makeRepository(orders: orders, payments: payments)
+        let sheet = FakeSheet()
+        sheet.result = .success(paymentId: "pay-1", orderId: "rzp-order-1", signature: "sig")
+        let now = fixedNow
+        let vm = CheckoutViewModel(
+            cart: Fixtures.cart(),
+            repository: repo,
+            userEmail: "student@srmist.edu.in",
+            userPhone: "+919876543210",
+            sheet: sheet,
+            now: { now }
+        )
+        vm.selectSlot(Fixtures.slot(date: today))
+
+        await vm.placeOrder()
+
+        XCTAssertEqual(sheet.lastCurrency, "INR")
+        XCTAssertEqual(sheet.lastEmail, "student@srmist.edu.in")
+        XCTAssertEqual(sheet.lastPhone, "+919876543210")
+        XCTAssertEqual(sheet.lastOutletName, Fixtures.cart().outletName)
+    }
+}
+
+// MARK: - Razorpay Payload, Callback & Edge Error Parsing Tests
+
+final class RazorpayIntegrationTests: XCTestCase {
+    func testMakePayloadIncludesThemeDescriptionRetryNotesAndPrefill() {
+        let payload = RazorpayService.makePayload(
+            amountPaise: 12500,
+            currency: " ",
+            razorpayOrderId: "order_test_123",
+            outletName: "Java Green",
+            email: "student@srmist.edu.in",
+            phone: "+919876543210"
+        )
+
+        XCTAssertEqual(payload["amount"] as? Int, 12500)
+        XCTAssertEqual(payload["currency"] as? String, "INR")
+        XCTAssertEqual(payload["order_id"] as? String, "order_test_123")
+        XCTAssertEqual(payload["name"] as? String, "Crave")
+        XCTAssertEqual(payload["description"] as? String, "Order from Java Green")
+        XCTAssertEqual((payload["theme"] as? [String: String])?["color"], "#FF5C35")
+        XCTAssertEqual((payload["retry"] as? [String: Any])?["enabled"] as? Bool, true)
+        XCTAssertEqual((payload["prefill"] as? [String: String])?["email"], "student@srmist.edu.in")
+        XCTAssertEqual((payload["prefill"] as? [String: String])?["contact"], "+919876543210")
+        XCTAssertEqual((payload["notes"] as? [String: String])?["outlet"], "Java Green")
+    }
+
+    func testMakePayloadUsesDefaultsAndOmitsEmptyPrefill() {
+        let payload = RazorpayService.makePayload(
+            amountPaise: 5000,
+            currency: "INR",
+            razorpayOrderId: "order_test_456",
+            outletName: "   ",
+            email: "",
+            phone: nil
+        )
+
+        XCTAssertEqual(payload["description"] as? String, "Food Pre-order")
+        XCTAssertNil(payload["prefill"])
+        XCTAssertNil(payload["notes"])
+    }
+
+    func testMapSuccessValidatesAndFallsBackToActiveOrderId() {
+        let mapped = RazorpayService.mapSuccess(
+            paymentId: "pay_123",
+            response: [
+                "razorpay_payment_id": "pay_123",
+                "razorpay_signature": "sig_abc",
+            ],
+            activeOrderId: "order_active"
+        )
+        XCTAssertEqual(mapped, .success(paymentId: "pay_123", orderId: "order_active", signature: "sig_abc"))
+
+        let missingSignature = RazorpayService.mapSuccess(
+            paymentId: "pay_123",
+            response: ["razorpay_order_id": "order_123", "razorpay_signature": "  "],
+            activeOrderId: "order_active"
+        )
+        if case .failed = missingSignature {} else {
+            XCTFail("Expected .failed when signature is missing, got \(missingSignature)")
+        }
+
+        let missingPaymentId = RazorpayService.mapSuccess(
+            paymentId: " ",
+            response: ["razorpay_order_id": "order_123", "razorpay_signature": "sig_abc"],
+            activeOrderId: "order_active"
+        )
+        if case .failed = missingPaymentId {} else {
+            XCTFail("Expected .failed when paymentId is missing, got \(missingPaymentId)")
+        }
+    }
+
+    func testMapErrorDistinguishesCancelAndFailure() {
+        XCTAssertEqual(RazorpayService.mapError(code: 0, description: "Payment Cancelled"), .cancelled)
+        XCTAssertEqual(RazorpayService.mapError(code: 2, description: "User cancelled flow"), .cancelled)
+        XCTAssertEqual(
+            RazorpayService.mapError(code: 2, description: "Network timeout"),
+            .failed(message: "Network timeout")
+        )
+        XCTAssertEqual(
+            RazorpayService.mapError(code: 42, description: "  "),
+            .failed(message: "Payment failed (code 42).")
+        )
+    }
+
+    func testParseFunctionErrorExtractsJsonAndStatusFallbacks() {
+        let errJson = Data(#"{"error":"Invalid payment signature"}"#.utf8)
+        XCTAssertEqual(
+            SupabasePaymentRepository.parseFunctionError(statusCode: 400, data: errJson),
+            "Invalid payment signature"
+        )
+
+        let msgJson = Data(#"{"message":"Order not found"}"#.utf8)
+        XCTAssertEqual(
+            SupabasePaymentRepository.parseFunctionError(statusCode: 400, data: msgJson),
+            "Order not found"
+        )
+
+        XCTAssertEqual(
+            SupabasePaymentRepository.parseFunctionError(statusCode: 404, data: Data()),
+            "Payment service is not deployed on the server yet. Please contact support."
+        )
+        XCTAssertEqual(
+            SupabasePaymentRepository.parseFunctionError(statusCode: 401, data: Data()),
+            "Your session expired. Please sign in again and retry payment."
+        )
+        XCTAssertEqual(
+            SupabasePaymentRepository.parseFunctionError(statusCode: 502, data: Data()),
+            "Payment server encountered an error (HTTP 502). Please try again."
+        )
     }
 }

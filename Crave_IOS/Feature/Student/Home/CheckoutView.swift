@@ -56,7 +56,12 @@ struct CheckoutView: View {
             hostelAddress: appState.orderingModeStore.hostelAddress
         )
         self.viewModel = vm
-        await vm.loadSlots()
+        async let slotsTask: Void = vm.loadSlots()
+        async let profileTask: User? = try? appState.fetchProfile()
+        _ = await slotsTask
+        if let phone = await profileTask?.phone, !phone.isEmpty {
+            vm.updateUserPhone(phone)
+        }
     }
 
     @ViewBuilder
@@ -414,11 +419,16 @@ struct CheckoutView: View {
                     .font(GagTypography.labelMedium)
                     .foregroundStyle(GagColors.error)
                     .multilineTextAlignment(.center)
-                Button("Try Again") {
+                Button(viewModel.isPendingVerification ? "Retry Verification" : "Try Again") {
                     Task { await viewModel.retryAfterError() }
                 }
                 .font(GagTypography.labelLarge)
                 .foregroundStyle(GagColors.brandOrange)
+                if let orderId = viewModel.pendingVerificationOrderId {
+                    Text("Order: \(orderId.prefix(8))…")
+                        .font(GagTypography.labelSmall)
+                        .foregroundStyle(GagColors.onSurfaceVariant)
+                }
             }
         case .paymentCancelled(let orderId):
             VStack(spacing: GagShapes.spacingS) {

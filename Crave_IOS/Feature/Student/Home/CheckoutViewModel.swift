@@ -89,6 +89,7 @@ final class CheckoutViewModel {
     private let repository: AppRepository
     private let sheet: any PaymentSheetProvider
     private let userEmail: String?
+    private var userPhone: String?
     private let now: @Sendable () -> Date
 
     /// Sheet waits have no intrinsic timeout: if the native sheet is killed
@@ -113,6 +114,7 @@ final class CheckoutViewModel {
         cart: Cart,
         repository: AppRepository,
         userEmail: String? = nil,
+        userPhone: String? = nil,
         sheet: (any PaymentSheetProvider)? = nil,
         now: @escaping @Sendable () -> Date = { Date() },
         slotTimeout: Duration = .seconds(15),
@@ -122,6 +124,7 @@ final class CheckoutViewModel {
         self.cart = cart
         self.repository = repository
         self.userEmail = userEmail
+        self.userPhone = userPhone
         self.sheet = sheet ?? RazorpayService.shared
         self.now = now
         self.slotTimeout = slotTimeout
@@ -163,6 +166,13 @@ final class CheckoutViewModel {
     func updateHostelAddress(_ address: HostelAddress) {
         hostelAddress = address
     }
+
+    func updateUserPhone(_ phone: String?) {
+        userPhone = phone
+    }
+
+    var isPendingVerification: Bool { pendingVerification != nil }
+    var pendingVerificationOrderId: String? { pendingVerification?.order.id }
 
     var canPlaceOrder: Bool {
         guard !cart.isEmpty, let slot = selectedSlot, slot.date == selectedDate else { return false }
@@ -415,9 +425,11 @@ final class CheckoutViewModel {
             let sheetResult = await sheet.pay(
                 keyId: details.keyId,
                 amountPaise: details.amount,
+                currency: details.currency,
                 razorpayOrderId: details.razorpayOrderId,
                 outletName: cart.outletName,
-                email: userEmail
+                email: userEmail,
+                phone: userPhone
             )
             disarmSheetTimeout()
 

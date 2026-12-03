@@ -33,13 +33,35 @@ protocol PaymentSheetProvider {
     func pay(
         keyId: String,
         amountPaise: Int,
+        currency: String,
         razorpayOrderId: String,
         outletName: String,
-        email: String?
+        email: String?,
+        phone: String?
     ) async -> RazorpaySheetResult
 
     /// Abandon a sheet wait that will never complete (timeout, user cancel).
     /// Drops the stale continuation so a later payment starts clean; a late
     /// native callback resolves to `.cancelled` instead of leaking.
     func abandon()
+}
+
+extension PaymentSheetProvider {
+    func pay(
+        keyId: String,
+        amountPaise: Int,
+        razorpayOrderId: String,
+        outletName: String,
+        email: String?
+    ) async -> RazorpaySheetResult {
+        await pay(
+            keyId: keyId,
+            amountPaise: amountPaise,
+            currency: "INR",
+            razorpayOrderId: razorpayOrderId,
+            outletName: outletName,
+            email: email,
+            phone: nil
+        )
+    }
 }

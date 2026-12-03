@@ -26,7 +26,10 @@ struct SupabasePaymentRepository: PaymentRepository, Sendable {
             throw appError
         } catch {
             print("❌ [Payment] create-razorpay-order failed: \(describeDecodingError(error))")
-            throw AppError.message(parsePostgrestMessage(error) ?? "Couldn't start online payment. Please try again.")
+            throw AppError.message(
+                Self.extractErrorMessage(from: error)
+                    ?? "Couldn't start online payment. Please try again."
+            )
         }
     }
 
@@ -53,7 +56,52 @@ struct SupabasePaymentRepository: PaymentRepository, Sendable {
             throw appError
         } catch {
             print("❌ [Payment] verify-razorpay-payment failed: \(describeDecodingError(error))")
-            throw AppError.message(parsePostgrestMessage(error) ?? "Payment verification failed. Your money is safe — contact support with your order ID.")
+            throw AppError.message(
+                Self.extractErrorMessage(from: error)
+                    ?? "Payment verification failed. Your money is safe — contact support with your order ID."
+            )
+        }
+    }
+
+    // MARK: - Edge Function error extraction
+
+    nonisolated static func extractErrorMessage(from error: Error) -> String? {
+        if let functionsError = error as? FunctionsError {
+            switch functionsError {
+            case .httpError(let code, let data):
+                return parseFunctionError(statusCode: code, data: data)
+            case .relayError:
+                return "Payment service is temporarily unreachable. Please try again."
+            }
+        }
+        return parsePostgrestMessage(error)
+    }
+
+    nonisolated static func parseFunctionError(statusCode: Int, data: Data) -> String? {
+        struct ErrorEnvelope: Decodable {
+            let error: String?
+            let message: String?
+            let msg: String?
+        }
+
+        if !data.isEmpty, let decoded = try? JSONDecoder().decode(ErrorEnvelope.self, from: data) {
+            for candidate in [decoded.error, decoded.message, decoded.msg] {
+                if let trimmed = candidate?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   !trimmed.isEmpty {
+                    return trimmed
+                }
+            }
+        }
+
+        switch statusCode {
+        case 401:
+            return "Your session expired. Please sign in again and retry payment."
+        case 404:
+            return "Payment service is not deployed on the server yet. Please contact support."
+        case 500...599:
+            return "Payment server encountered an error (HTTP \(statusCode)). Please try again."
+        default:
+            return nil
         }
     }
 }
