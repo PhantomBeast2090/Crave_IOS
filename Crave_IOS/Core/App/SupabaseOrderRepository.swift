@@ -496,6 +496,7 @@ extension Order {
         entity.readyAt = parseServerDate(readyAt)
         entity.pickedUpAt = parseServerDate(pickedUpAt)
         entity.cancelledAt = parseServerDate(cancelledAt)
+        entity.cancellationReason = cancellationReason
         return (entity, itemEntities)
     }
 }

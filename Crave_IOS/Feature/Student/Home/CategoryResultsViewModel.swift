@@ -66,6 +66,14 @@ final class CategoryResultsViewModel {
 
     var dishCount: Int { allSections.reduce(0) { $0 + $1.dishCount } }
 
+    /// Dish count reflecting currently selected diet / price filters.
+    var visibleDishCount: Int { visibleSections.reduce(0) { $0 + $1.dishes.count } }
+
+    /// Correctly pluralized option count label (`1 option` vs `2 options`).
+    static func optionCountLabel(_ count: Int) -> String {
+        count == 1 ? "1 option" : "\(count) options"
+    }
+
     func load() async {
         guard case .idle = state else { return }
         state = .loading

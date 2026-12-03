@@ -26,8 +26,44 @@ protocol VendorCatalogRepository: Sendable {
 struct VendorOutlet: Sendable, Identifiable, Hashable {
     let id: String
     let name: String
+    let description: String
+    let phone: String
     let isOpen: Bool
     let isActive: Bool
+    let openTime: String
+    let closeTime: String
+    let daysOpen: [String]
+    let building: String
+    let floor: String
+    let locationDescription: String
+
+    init(
+        id: String,
+        name: String,
+        description: String = "",
+        phone: String = "",
+        isOpen: Bool,
+        isActive: Bool,
+        openTime: String = "08:00",
+        closeTime: String = "22:00",
+        daysOpen: [String] = [],
+        building: String = "",
+        floor: String = "",
+        locationDescription: String = ""
+    ) {
+        self.id = id
+        self.name = name
+        self.description = description
+        self.phone = phone
+        self.isOpen = isOpen
+        self.isActive = isActive
+        self.openTime = openTime
+        self.closeTime = closeTime
+        self.daysOpen = daysOpen
+        self.building = building
+        self.floor = floor
+        self.locationDescription = locationDescription
+    }
 }
 
 struct VendorFoodDraft: Sendable, Equatable {
@@ -78,10 +114,7 @@ struct VendorInventoryRow: Sendable, Identifiable, Hashable {
 
     var id: String { inventoryId }
     var status: StockStatus {
-        if quantity >= 100_000 { return .notTracked }
-        if quantity <= 0 { return .outOfStock }
-        if quantity <= lowStockThreshold { return .low }
-        return .ok
+        VendorRules.stockStatus(quantity: quantity, lowThreshold: lowStockThreshold)
     }
 }
 
@@ -100,9 +133,7 @@ struct VendorPickupSlot: Sendable, Identifiable, Hashable {
 
     var remaining: Int { max(capacity - bookedCount, 0) }
     var isPast: Bool {
-        guard let dateValue = ISO8601DateFormatter.vendorDate.date(from: date),
-              let end = ISO8601DateFormatter.vendorTime.date(from: "\(date)T\(endTime)") else { return false }
-        return end < Date() || dateValue < Calendar.current.startOfDay(for: Date())
+        VendorRules.isPast(date: date, endTime: endTime)
     }
 }
 
@@ -135,19 +166,4 @@ struct UnavailableVendorCatalogRepository: VendorCatalogRepository {
     func createSlot(outletId: String, date: String, startTime: String, endTime: String, capacity: Int) async throws { throw VendorCatalogError.unavailable }
     func updateSlotCapacity(_ slot: VendorPickupSlot, capacity: Int) async throws { throw VendorCatalogError.unavailable }
     func deleteSlot(_ slot: VendorPickupSlot) async throws { throw VendorCatalogError.unavailable }
-}
-
-private extension ISO8601DateFormatter {
-    static let vendorDate: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withFullDate]
-        return formatter
-    }()
-
-    static let vendorTime: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        formatter.timeZone = TimeZone(identifier: "Asia/Kolkata")
-        return formatter
-    }()
 }

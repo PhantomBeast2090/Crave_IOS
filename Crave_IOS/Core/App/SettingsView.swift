@@ -8,6 +8,7 @@ struct SettingsView: View {
     @State private var themeManager = ThemeManager.shared
     @AppStorage("notificationsEnabled") private var notificationsEnabled = true
     @State private var showThemePicker = false
+    @State private var showSignOutConfirmation = false
 
     var body: some View {
         List {
@@ -64,7 +65,7 @@ struct SettingsView: View {
 
             Section {
                 Button(role: .destructive) {
-                    Task { await appState.signOut() }
+                    showSignOutConfirmation = true
                 } label: {
                     HStack {
                         Spacer()
@@ -76,8 +77,14 @@ struct SettingsView: View {
             }
         }
         .navigationTitle("Settings")
-        .background(AppTheme.screenBackground)
+        .background(GagColors.background.ignoresSafeArea())
         .scrollContentBackground(.hidden)
+        .confirmationDialog("Sign out of Crave?", isPresented: $showSignOutConfirmation, titleVisibility: .visible) {
+            Button("Sign Out", role: .destructive) {
+                Task { await appState.signOut() }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
         .confirmationDialog("Select Theme", isPresented: $showThemePicker, titleVisibility: .visible) {
             ForEach(AppThemeMode.allCases, id: \.self) { mode in
                 Button(mode.displayName) {
@@ -107,11 +114,7 @@ struct AboutView: View {
                 HStack {
                     Spacer()
                     VStack(spacing: 8) {
-                        Image(systemName: "fork.knife.circle.fill")
-                            .font(.system(size: 60))
-                            .foregroundStyle(GagColors.brandOrange)
-                        Text(AppConfig.appDisplayName)
-                            .font(GagTypography.titleLarge)
+                        CraveBrandMark(scale: 1.2)
                         Text("Version 1.0.0")
                             .font(GagTypography.bodySmall)
                             .foregroundStyle(GagColors.onSurfaceVariant)
@@ -121,8 +124,28 @@ struct AboutView: View {
             }
 
             Section("Legal") {
-                Label("Terms of Service", systemImage: "doc.text")
-                Label("Privacy Policy", systemImage: "hand.raised")
+                NavigationLink {
+                    ScrollView {
+                        Text("Crave connects SRMIST students with campus outlets for scheduled pickup and hostel delivery. Orders are final once accepted by the outlet; refunds for failed or cancelled online payments follow Razorpay settlement timelines (5–7 business days).")
+                            .font(GagTypography.bodyMedium)
+                            .padding()
+                    }
+                    .background(GagColors.background.ignoresSafeArea())
+                    .navigationTitle("Terms of Service")
+                } label: {
+                    Label("Terms of Service", systemImage: "doc.text")
+                }
+                NavigationLink {
+                    ScrollView {
+                        Text("Crave stores your campus profile, order history, and local delivery preferences solely to fulfill campus food orders and show order notifications. Credentials and payments are handled via Supabase Auth and Razorpay.")
+                            .font(GagTypography.bodyMedium)
+                            .padding()
+                    }
+                    .background(GagColors.background.ignoresSafeArea())
+                    .navigationTitle("Privacy Policy")
+                } label: {
+                    Label("Privacy Policy", systemImage: "hand.raised")
+                }
                 NavigationLink {
                     ScrollView {
                         Text(fontLicenseText)

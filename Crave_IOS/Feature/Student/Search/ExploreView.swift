@@ -99,7 +99,7 @@ struct ExploreView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("EXPLORE")
-                .font(GagTypography.labelSmall)
+                .font(GagTypography.eyebrow)
                 .tracking(1.6)
                 .foregroundStyle(GagColors.onSurfaceVariant)
 
@@ -108,7 +108,7 @@ struct ExploreView: View {
                 Text("bite.")
                     .foregroundStyle(GagColors.brandOrange)
             }
-            .font(.system(size: 36, weight: .bold))
+            .font(GagTypography.displayLarge)
             .foregroundStyle(GagColors.onSurface)
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Find your bite.")
@@ -155,7 +155,7 @@ struct ExploreView: View {
         .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
         .overlay(
             GagShapes.cornerRadius(GagShapes.radiusLarge)
-                .stroke(GagColors.outline, lineWidth: 1)
+                .stroke(GagColors.ink, lineWidth: 1.5)
         )
         .padding(.horizontal, 17)
         .padding(.vertical, GagShapes.spacingM)
@@ -388,17 +388,14 @@ private struct ExploreFilterChip: View {
                     .font(GagTypography.labelMedium)
                     .lineLimit(1)
             }
-            .foregroundStyle(isSelected ? Color.white : GagColors.onSurface)
+            .foregroundStyle(isSelected ? Color(hex: 0xFFFDF9) : GagColors.onSurface)
             .padding(.horizontal, GagShapes.spacingM)
             .frame(height: 34)
             .background(isSelected ? GagColors.brandOrange : GagColors.surface)
             .clipShape(Capsule())
             .overlay(
                 Capsule()
-                    .stroke(
-                        isSelected ? GagColors.brandOrange : GagColors.outline,
-                        lineWidth: 1
-                    )
+                    .stroke(GagColors.ink, lineWidth: isSelected ? 1.5 : 1)
             )
             .frame(height: 44)
             .contentShape(Rectangle())
@@ -426,17 +423,14 @@ private struct ExploreCategoryChip: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
-            .foregroundStyle(isSelected ? Color.white : GagColors.onSurface)
+            .foregroundStyle(isSelected ? Color(hex: 0xFFFDF9) : GagColors.onSurface)
             .padding(.horizontal, GagShapes.spacingM)
-            .frame(maxWidth: .infinity, minHeight: 38)
-            .background(isSelected ? GagColors.brandOrange : GagColors.surfaceVariant)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(isSelected ? GagColors.brandOrange : GagColors.surface)
             .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
             .overlay(
                 GagShapes.cornerRadius(GagShapes.radiusLarge)
-                    .stroke(
-                        isSelected ? GagColors.brandOrange : GagColors.outlineVariant,
-                        lineWidth: 1
-                    )
+                    .stroke(GagColors.ink, lineWidth: isSelected ? 1.75 : 1)
             )
             .contentShape(Rectangle())
         }

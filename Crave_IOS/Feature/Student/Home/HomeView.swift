@@ -7,6 +7,15 @@ struct HomeView: View {
     @State private var unreadCount = 0
     @State private var showSearch = false
     @State private var showHostelAddressSheet = false
+    @State private var showAllCategories = false
+    @State private var quickAdd: QuickAddHelper?
+
+    private static let dateEyebrowFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "EEE, dd MMM"
+        f.timeZone = TimeZone(identifier: "Asia/Kolkata")
+        return f
+    }()
 
     var body: some View {
         Group {
@@ -37,8 +46,15 @@ struct HomeView: View {
                 unreadCount = items.filter { !$0.isRead }.count
             }
         }
-        .navigationTitle("Home")
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                HStack(spacing: 8) {
+                    CraveBrandMark(scale: 0.85)
+                    CraveSticker(text: "SRMIST", tint: GagColors.craveAqua)
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 HStack(spacing: GagShapes.spacingM) {
                     if !appState.isBackendConfigured {
@@ -69,6 +85,16 @@ struct HomeView: View {
         .navigationDestination(isPresented: $showSearch) {
             SearchView()
         }
+        .navigationDestination(item: quickAddDetailBinding) { item in
+            FoodDetailView(foodId: item.id, outletId: item.outletId)
+        }
+        .overlay(alignment: .bottom) {
+            if let message = quickAdd?.toastMessage {
+                GagToast(message: message)
+                    .padding(.bottom, 90)
+            }
+        }
+        .quickAddConflictAlert(quickAdd)
         .sheet(isPresented: $showHostelAddressSheet) {
             HostelAddressSheet(address: appState.orderingModeStore.hostelAddress) { address in
                 appState.orderingModeStore.setHostelAddress(address)
@@ -106,8 +132,18 @@ struct HomeView: View {
             .filter { !$0.isRead }.count ?? 0
     }
     
+    private var quickAddDetailBinding: Binding<FoodItem?> {
+        Binding(
+            get: { quickAdd?.detailItem },
+            set: { quickAdd?.detailItem = $0 }
+        )
+    }
+
     private func setupViewModel() async {
         guard viewModel == nil else { return }
+        if quickAdd == nil {
+            quickAdd = QuickAddHelper(repository: appState.repository.cart)
+        }
         let vm = HomeViewModel(repository: appState.repository)
         self.viewModel = vm
         await vm.load()
@@ -118,19 +154,24 @@ struct HomeView: View {
     private func content(viewModel: HomeViewModel) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: GagShapes.spacingL) {
-                heroHeader
+                heroHeader(cartCount: cartCount)
 
-                // Fake search field (Android parity) → real Search screen.
+                if let activeOrder = viewModel.activeOrder {
+                    activeOrderCard(activeOrder)
+                        .padding(.horizontal, GagShapes.pagePadding)
+                }
+
+                // Fake search field (Android parity) -> real Search screen.
                 Button {
                     showSearch = true
                 } label: {
                     HStack(spacing: GagShapes.spacingM) {
                         Image(systemName: "magnifyingglass")
-                            .font(.system(size: 18))
-                            .foregroundStyle(GagColors.onSurfaceVariant)
-                        Text("Search food, outlets…")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(GagColors.onSurface)
+                        Text("Search biryani, dosa, cold coffee…")
                             .font(GagTypography.bodyMedium)
-                            .foregroundStyle(GagColors.onSurfaceDim)
+                            .foregroundStyle(GagColors.onSurfaceVariant)
                         Spacer()
                     }
                     .padding(GagShapes.spacingM)
@@ -138,42 +179,45 @@ struct HomeView: View {
                     .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
                     .overlay(
                         GagShapes.cornerRadius(GagShapes.radiusLarge)
-                            .stroke(GagColors.outlineVariant, lineWidth: 1)
+                            .stroke(GagColors.ink, lineWidth: 1.5)
                     )
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("homeSearchField")
-                .padding(.horizontal, GagShapes.spacingL)
+                .padding(.horizontal, GagShapes.pagePadding)
 
                 orderingModeSection
-                    .padding(.horizontal, GagShapes.spacingL)
+                    .padding(.horizontal, GagShapes.pagePadding)
 
                 if !appState.isBackendConfigured {
                     GagNotConfiguredBanner()
-                        .padding(.horizontal, GagShapes.spacingL)
+                        .padding(.horizontal, GagShapes.pagePadding)
                 }
-                
+
                 switch viewModel.state {
                 case .idle, .loading:
                     GagLoadingView(message: "Fetching outlets…")
                         .frame(height: 220)
-                        .padding(.horizontal, GagShapes.spacingL)
-                    
+                        .padding(.horizontal, GagShapes.pagePadding)
+
                 case .loaded(let outlets, let categories):
                     categoriesSection(categories)
                     outletsSection(outlets)
-                    
+                    if !viewModel.popularItems.isEmpty {
+                        popularGridSection(viewModel.popularItems)
+                    }
+
                 case .error(let message):
                     GagErrorView(message: message) {
                         Task { await viewModel.refresh() }
                     }
                     .frame(height: 220)
-                    .padding(.horizontal, GagShapes.spacingL)
+                    .padding(.horizontal, GagShapes.pagePadding)
                 }
             }
             .padding(.vertical, GagShapes.spacingM)
         }
-        .background(AppTheme.screenBackground)
+        .background(GagColors.background.ignoresSafeArea())
     }
     
     /// Delivery / pickup choice plus the hostel address banner. Mirrors
@@ -195,33 +239,91 @@ struct HomeView: View {
         }
     }
 
-    private var heroHeader: some View {
-        ZStack(alignment: .bottomLeading) {
-            RoundedRectangle(cornerRadius: GagShapes.radiusXXLarge, style: .continuous)
-                .fill(AppTheme.brandGradient)
-                .frame(height: 160)
-            
+    private func heroHeader(cartCount: Int) -> some View {
+        HStack(alignment: .bottom, spacing: GagShapes.spacingM) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Hi there 👋")
-                    .font(GagTypography.titleLarge)
-                    .foregroundStyle(.white)
-                Text("Order ahead from campus outlets and skip the queue.")
-                    .font(GagTypography.bodyMedium)
-                    .foregroundStyle(.white.opacity(0.9))
+                Text("\(Self.dateEyebrowFormatter.string(from: Date()).uppercased()) · SRM KTR")
+                    .font(GagTypography.eyebrow)
+                    .tracking(1.2)
+                    .foregroundStyle(GagColors.onSurfaceVariant)
+
+                HStack(spacing: 0) {
+                    Text("What are you ")
+                    Text("craving?")
+                        .foregroundStyle(GagColors.brandOrange)
+                }
+                .font(GagTypography.displayMedium)
+                .foregroundStyle(GagColors.onBackground)
             }
-            .padding(GagShapes.spacingXL)
+
+            Spacer(minLength: 8)
+
+            if cartCount > 0 {
+                NavigationLink {
+                    CartView()
+                } label: {
+                    Text("Bag \(cartCount) ↗")
+                        .font(GagTypography.labelMedium)
+                        .foregroundStyle(Color(hex: 0xFFFDF9))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(GagColors.brandOrange)
+                        .clipShape(Capsule())
+                        .overlay(Capsule().stroke(GagColors.ink, lineWidth: 1.5))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("homeBagPill")
+            }
         }
-        .padding(.horizontal, GagShapes.spacingL)
+        .padding(.horizontal, GagShapes.pagePadding)
+        .padding(.top, 4)
     }
-    
+
+    private func activeOrderCard(_ order: Order) -> some View {
+        NavigationLink {
+            OrderTrackingView(orderId: order.id)
+        } label: {
+            CraveBrutalCard(background: GagColors.craveChartreuse.opacity(0.28), padding: GagShapes.spacingM) {
+                HStack(spacing: GagShapes.spacingM) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("ACTIVE ORDER")
+                            .font(GagTypography.eyebrow)
+                            .tracking(1.1)
+                            .foregroundStyle(GagColors.onSurfaceVariant)
+                        Text(order.outletName.isEmpty ? "Order \(order.orderNumber)" : order.outletName)
+                            .font(GagTypography.titleMedium)
+                            .foregroundStyle(GagColors.onSurface)
+                        Text("\(order.orderNumber) · Track live ↗")
+                            .font(GagTypography.mono)
+                            .foregroundStyle(GagColors.onSurfaceVariant)
+                    }
+                    Spacer()
+                    OrderStatusBadge(status: order.status)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("homeActiveOrderCard")
+    }
+
     private func categoriesSection(_ categories: [FoodCategory]) -> some View {
-        VStack(alignment: .leading, spacing: GagShapes.spacingM) {
-            SectionHeader(title: "Categories", icon: "square.grid.2x2")
-                .padding(.horizontal, GagShapes.spacingL)
-            
+        let visibleCategories = showAllCategories ? categories : Array(categories.prefix(5))
+        return VStack(alignment: .leading, spacing: GagShapes.spacingM) {
+            CraveHeading(
+                eyebrow: "CRAVINGS",
+                title: "Categories",
+                actionTitle: categories.count > 5 ? (showAllCategories ? "Show less" : "Show more") : nil,
+                onAction: categories.count > 5 ? {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        showAllCategories.toggle()
+                    }
+                } : nil
+            )
+            .padding(.horizontal, GagShapes.pagePadding)
+
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: GagShapes.spacingS) {
-                    ForEach(categories) { category in
+                    ForEach(visibleCategories) { category in
                         NavigationLink {
                             CategoryResultsView(category: category)
                         } label: {
@@ -230,16 +332,36 @@ struct HomeView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, GagShapes.spacingL)
+                .padding(.horizontal, GagShapes.pagePadding)
             }
         }
     }
-    
+
     private func outletsSection(_ outlets: [Outlet]) -> some View {
         VStack(alignment: .leading, spacing: GagShapes.spacingM) {
-            SectionHeader(title: "Outlets near you", icon: "storefront")
-                .padding(.horizontal, GagShapes.spacingL)
-            
+            CraveHeading(
+                eyebrow: "CAMPUS KITCHENS",
+                title: "Outlets near you",
+                actionTitle: outlets.isEmpty ? nil : "See all",
+                onAction: outlets.isEmpty ? nil : { }
+            )
+            .overlay(alignment: .trailing) {
+                if !outlets.isEmpty {
+                    NavigationLink {
+                        OutletListView(outlets: outlets)
+                    } label: {
+                        Text("See all ↗")
+                            .font(GagTypography.labelLarge)
+                            .foregroundStyle(GagColors.brandOrange)
+                            .frame(minHeight: 44)
+                            .background(GagColors.background)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("seeAllOutletsButton")
+                }
+            }
+            .padding(.horizontal, GagShapes.pagePadding)
+
             if outlets.isEmpty {
                 GagEmptyView(
                     icon: "shippingbox",
@@ -259,25 +381,116 @@ struct HomeView: View {
                             .accessibilityIdentifier("outletCard")
                         }
                     }
-                    .padding(.horizontal, GagShapes.spacingL)
+                    .padding(.horizontal, GagShapes.pagePadding)
+                    .padding(.bottom, 6)
                 }
             }
         }
     }
+
+    private func popularGridSection(_ items: [FoodItem]) -> some View {
+        VStack(alignment: .leading, spacing: GagShapes.spacingM) {
+            CraveHeading(eyebrow: "CAMPUS FAVORITES", title: "Popular right now")
+                .padding(.horizontal, GagShapes.pagePadding)
+
+            LazyVGrid(
+                columns: [GridItem(.flexible(), spacing: GagShapes.spacingM), GridItem(.flexible(), spacing: GagShapes.spacingM)],
+                spacing: GagShapes.spacingM
+            ) {
+                ForEach(items) { item in
+                    NavigationLink {
+                        FoodDetailView(foodId: item.id, outletId: item.outletId)
+                    } label: {
+                        HomePopularGridCard(item: item) {
+                            quickAdd?.quickAdd(item)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("homePopularFoodCard")
+                }
+            }
+            .padding(.horizontal, GagShapes.pagePadding)
+        }
+    }
 }
 
-private struct SectionHeader: View {
-    let title: String
-    let icon: String
-    
+private struct HomePopularGridCard: View {
+    let item: FoodItem
+    let onAdd: () -> Void
+
     var body: some View {
-        HStack(spacing: GagShapes.spacingXS) {
-            Image(systemName: icon)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(GagColors.brandOrange)
-            Text(title)
-                .font(GagTypography.titleMedium)
-                .foregroundStyle(GagColors.onSurface)
+        VStack(alignment: .leading, spacing: 8) {
+            Group {
+                if let urlString = item.imageUrl, let url = URL(string: urlString) {
+                    AsyncImage(url: url) { phase in
+                        switch phase {
+                        case .success(let image): image.resizable().scaledToFill()
+                        default: placeholder
+                        }
+                    }
+                } else {
+                    placeholder
+                }
+            }
+            .frame(height: 100)
+            .frame(maxWidth: .infinity)
+            .clipped()
+            .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
+            .overlay(
+                GagShapes.cornerRadius(GagShapes.radiusMedium)
+                    .stroke(GagColors.ink, lineWidth: 1)
+            )
+
+            HStack(spacing: 4) {
+                VegIndicator(isVeg: item.isVeg, size: 12)
+                Text(item.name)
+                    .font(GagTypography.titleSmall)
+                    .foregroundStyle(GagColors.onSurface)
+                    .lineLimit(1)
+            }
+
+            Text(item.outletName)
+                .font(GagTypography.labelSmall)
+                .foregroundStyle(GagColors.onSurfaceVariant)
+                .lineLimit(1)
+
+            HStack {
+                Text(Formatters.price(item.price))
+                    .font(GagTypography.mono)
+                    .foregroundStyle(GagColors.onSurface)
+
+                Spacer()
+
+                Button(action: onAdd) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(Color(hex: 0xFFFDF9))
+                        .frame(width: 28, height: 28)
+                        .background(GagColors.brandOrange)
+                        .clipShape(Circle())
+                        .overlay(Circle().stroke(GagColors.ink, lineWidth: 1.5))
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!item.isAvailable)
+            }
+        }
+        .padding(10)
+        .background(GagColors.surface)
+        .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
+        .overlay(
+            GagShapes.cornerRadius(GagShapes.radiusLarge)
+                .stroke(GagColors.ink, lineWidth: 1.5)
+        )
+    }
+
+    private var placeholder: some View {
+        ZStack {
+            GagColors.surfaceVariant
+            Image(systemName: "fork.knife")
+                .font(.system(size: 22))
+                .foregroundStyle(GagColors.onSurfaceDim)
         }
     }
 }
@@ -301,10 +514,14 @@ struct CategoryChip: View {
                 .foregroundStyle(GagColors.onSurface)
                 .lineLimit(1)
         }
-        .frame(width: 88)
+        .frame(width: 92)
         .padding(.vertical, GagShapes.spacingM)
-        .background(GagColors.craveSurfaceVariant)
+        .background(GagColors.surface)
         .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
+        .overlay(
+            GagShapes.cornerRadius(GagShapes.radiusLarge)
+                .stroke(GagColors.ink, lineWidth: 1.5)
+        )
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(category.name) category")
     }
@@ -312,60 +529,62 @@ struct CategoryChip: View {
 
 struct OutletCard: View {
     let outlet: Outlet
-    
+
     var body: some View {
-        VStack(alignment: .leading, spacing: GagShapes.spacingS) {
-            ZStack(alignment: .topTrailing) {
-                Group {
-                    if let urlString = outlet.imageUrl, let url = URL(string: urlString) {
-                        AsyncImage(url: url) { phase in
-                            switch phase {
-                            case .success(let image):
-                                image.resizable().scaledToFill()
-                            default:
-                                placeholder
+        CraveBrutalCard(padding: 10) {
+            VStack(alignment: .leading, spacing: GagShapes.spacingS) {
+                ZStack(alignment: .topTrailing) {
+                    Group {
+                        if let urlString = outlet.imageUrl, let url = URL(string: urlString) {
+                            AsyncImage(url: url) { phase in
+                                switch phase {
+                                case .success(let image):
+                                    image.resizable().scaledToFill()
+                                default:
+                                    placeholder
+                                }
                             }
+                        } else {
+                            placeholder
                         }
-                    } else {
-                        placeholder
+                    }
+                    .frame(width: 162, height: 112)
+                    .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
+                    .overlay(
+                        GagShapes.cornerRadius(GagShapes.radiusMedium)
+                            .stroke(GagColors.ink, lineWidth: 1)
+                    )
+
+                    CraveStateBadge(
+                        text: outlet.isOpen ? "Open" : "Closed",
+                        tint: outlet.isOpen ? GagColors.success : GagColors.error
+                    )
+                    .padding(6)
+                }
+
+                Text(outlet.name)
+                    .font(GagTypography.titleSmall)
+                    .foregroundStyle(GagColors.onSurface)
+                    .lineLimit(1)
+                    .frame(width: 162, alignment: .leading)
+
+                HStack(spacing: 4) {
+                    Image(systemName: "location.fill")
+                        .font(.system(size: 10))
+                    Text(outlet.location.building)
+                        .font(GagTypography.labelSmall)
+                    Spacer(minLength: 4)
+                    if outlet.rating > 0 {
+                        Image(systemName: "star.fill")
+                            .font(.system(size: 10))
+                            .foregroundStyle(GagColors.amber)
+                        Text(String(format: "%.1f", outlet.rating))
+                            .font(GagTypography.mono)
+                            .foregroundStyle(GagColors.onSurface)
                     }
                 }
-                .frame(width: 160, height: 120)
-                .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
-                
-                if outlet.isOpen {
-                    Circle()
-                        .fill(GagColors.success)
-                        .frame(width: 10, height: 10)
-                        .overlay(Circle().stroke(Color.white, lineWidth: 2))
-                        .padding(8)
-                }
-            }
-            
-            Text(outlet.name)
-                .font(GagTypography.titleSmall)
-                .foregroundStyle(GagColors.onSurface)
-                .lineLimit(1)
-                .frame(width: 160, alignment: .leading)
-            
-            HStack(spacing: 4) {
-                Image(systemName: "location.fill")
-                    .font(.system(size: 10))
-                Text(outlet.location.building)
-                    .font(GagTypography.labelSmall)
-            }
-            .foregroundStyle(GagColors.onSurfaceVariant)
-            .frame(width: 160, alignment: .leading)
-            
-            if outlet.rating > 0 {
-                HStack(spacing: 4) {
-                    Image(systemName: "star.fill")
-                        .font(.system(size: 10))
-                        .foregroundStyle(GagColors.amber)
-                    Text(String(format: "%.1f", outlet.rating))
-                        .font(GagTypography.labelSmall)
-                        .foregroundStyle(GagColors.onSurface)
-                }
+                .foregroundStyle(GagColors.onSurfaceVariant)
+                .frame(width: 162, alignment: .leading)
             }
         }
     }

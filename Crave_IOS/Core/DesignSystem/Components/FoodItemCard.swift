@@ -62,13 +62,7 @@ struct FoodItemCard: View {
                             .lineLimit(1)
                         Spacer(minLength: 0)
                         if item.isPopular {
-                            Text("POPULAR")
-                                .font(GagTypography.labelSmall)
-                                .foregroundStyle(GagColors.brandOrange)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(GagColors.brandOrange.opacity(0.12))
-                                .clipShape(GagShapes.cornerRadius(GagShapes.radiusSmall))
+                            CraveStateBadge(text: "Popular", tint: GagColors.brandOrange)
                         }
                     }
 
@@ -79,7 +73,7 @@ struct FoodItemCard: View {
 
                     HStack(spacing: 8) {
                         Text(Formatters.price(item.price))
-                            .font(GagTypography.labelLarge)
+                            .font(GagTypography.mono)
                             .foregroundStyle(GagColors.onSurface)
 
                         if item.rating > 0 {
@@ -104,17 +98,19 @@ struct FoodItemCard: View {
                                 onAddToCart()
                             } label: {
                                 Image(systemName: "plus")
-                                    .font(.system(size: 16, weight: .semibold))
-                                    .foregroundStyle(.white)
-                                    .frame(width: 30, height: 30)
+                                    .font(.system(size: 16, weight: .bold))
+                                    .foregroundStyle(Color(hex: 0xFFFDF9))
+                                    .frame(width: 32, height: 32)
                                     .background(GagColors.brandOrange)
                                     .clipShape(Circle())
-                                    .padding(5)
-                                    .contentShape(Circle())
+                                    .overlay(Circle().stroke(GagColors.ink, lineWidth: 1.5))
+                                    .frame(minWidth: 44, minHeight: 44)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .disabled(!item.isAvailable)
                             .opacity(item.isAvailable ? 1 : 0.4)
+                            .accessibilityLabel("Add \(item.name) to cart")
                         }
                     }
                 }
@@ -124,7 +120,7 @@ struct FoodItemCard: View {
             .clipShape(GagShapes.cornerRadius(GagShapes.radiusXLarge))
             .overlay(
                 GagShapes.cornerRadius(GagShapes.radiusXLarge)
-                    .stroke(GagColors.outlineVariant, lineWidth: 1)
+                    .stroke(GagColors.ink, lineWidth: 1.5)
             )
     }
 
@@ -145,6 +141,10 @@ struct FoodItemCard: View {
         }
         .frame(width: 76, height: 76)
         .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
+        .overlay(
+            GagShapes.cornerRadius(GagShapes.radiusLarge)
+                .stroke(GagColors.ink, lineWidth: 1)
+        )
     }
 
     private var placeholder: some View {

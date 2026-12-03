@@ -17,9 +17,15 @@ struct OrderQRView: View {
                 GagLoadingView(message: "Loading QR…")
             }
         }
-        .background(AppTheme.screenBackground)
+        .background(GagColors.background.ignoresSafeArea())
         .navigationTitle("Pickup QR Code")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Done") { dismiss() }
+                    .font(GagTypography.labelLarge)
+            }
+        }
         .task { await setupViewModel() }
     }
 
@@ -50,14 +56,10 @@ struct OrderQRView: View {
         case .loaded(let token, let expiresAt):
             VStack(spacing: GagShapes.spacingL) {
                 Spacer()
-                QRCodeView(content: token)
-                    .padding(GagShapes.spacingL)
-                    .background(.white)
-                    .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
-                    .shadow(radius: 8)
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 28))
-                    .foregroundStyle(GagColors.success)
+                CraveBrutalCard {
+                    QRCodeView(content: token)
+                }
+                CraveBlob(systemImage: "checkmark", tint: GagColors.craveChartreuse, size: 54)
                 Text("Show this QR to the outlet staff")
                     .font(GagTypography.titleMedium)
                     .foregroundStyle(GagColors.onSurface)

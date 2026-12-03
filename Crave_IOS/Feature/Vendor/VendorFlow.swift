@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Vendor main flow — TabView root for vendor role.
+/// Vendor main flow — 5-tab bar (no OS "More" overflow) matching Android parity.
 struct VendorFlow: View {
     @Environment(AppState.self) private var appState
     @State private var selection = 0
@@ -24,31 +24,42 @@ struct VendorFlow: View {
                 .tabItem { Label("Scan", systemImage: "qrcode.viewfinder") }
                 .tag(3)
 
-            NavigationStack { VendorAnalyticsView() }
-                .tabItem { Label("Analytics", systemImage: "chart.bar") }
-                .tag(4)
-
-            NavigationStack { VendorReviewsView() }
-                .tabItem { Label("Reviews", systemImage: "star.bubble") }
-                .tag(5)
-
             NavigationStack {
                 List {
-                    Section("Vendor") {
+                    Section("Insights & Feedback") {
+                        NavigationLink {
+                            VendorAnalyticsView()
+                        } label: { Label("Analytics", systemImage: "chart.bar") }
+                        NavigationLink {
+                            VendorReviewsView()
+                        } label: { Label("Reviews", systemImage: "star.bubble") }
+                    }
+                    Section("Kitchen & Catalog") {
+                        NavigationLink {
+                            VendorOutletSettingsView(repository: appState.repository.vendorCatalog)
+                        } label: { Label("Outlet Settings", systemImage: "storefront") }
+                        NavigationLink {
+                            VendorPickupSlotsView(repository: appState.repository.vendorCatalog)
+                        } label: { Label("Pickup Slots", systemImage: "calendar.badge.clock") }
+                        NavigationLink {
+                            VendorInventoryView(repository: appState.repository.vendorCatalog)
+                        } label: { Label("Inventory", systemImage: "shippingbox") }
+                    }
+                    Section("Account") {
                         NavigationLink {
                             VendorProfileView()
                         } label: { Label("Profile", systemImage: "person") }
                         NavigationLink {
-                            VendorOutletSettingsView(repository: appState.repository.vendorCatalog)
-                        } label: { Label("Outlet settings", systemImage: "storefront") }
+                            SettingsView()
+                        } label: { Label("App Settings", systemImage: "gearshape") }
                     }
                     Section {
                         Button("Sign Out", role: .destructive) { showSignOutConfirmation = true }
                     }
                 }
                 .scrollContentBackground(.hidden)
-                .background(GagColors.background)
-                .navigationTitle("Profile")
+                .background(GagColors.background.ignoresSafeArea())
+                .navigationTitle("More")
                 .confirmationDialog("Sign out of Crave?", isPresented: $showSignOutConfirmation, titleVisibility: .visible) {
                     Button("Sign Out", role: .destructive) {
                         Task { await appState.signOut() }
@@ -56,8 +67,8 @@ struct VendorFlow: View {
                     Button("Cancel", role: .cancel) {}
                 }
             }
-            .tabItem { Label("Profile", systemImage: "person") }
-            .tag(6)
+            .tabItem { Label("More", systemImage: "ellipsis.circle") }
+            .tag(4)
         }
         .tint(GagColors.brandOrange)
     }

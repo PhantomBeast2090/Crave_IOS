@@ -20,7 +20,7 @@ struct CheckoutView: View {
                     GagLoadingView(message: "Preparing checkout…")
                 }
             }
-            .background(AppTheme.screenBackground)
+            .background(GagColors.background.ignoresSafeArea())
             .navigationTitle("Checkout")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -158,8 +158,13 @@ struct CheckoutView: View {
 
     private func fulfillmentSection(viewModel: CheckoutViewModel) -> some View {
         VStack(alignment: .leading, spacing: GagShapes.spacingM) {
+            Text("PICKUP DATE & SLOT")
+                .font(GagTypography.eyebrow)
+                .tracking(1.1)
+                .foregroundStyle(GagColors.onSurfaceVariant)
+
             Text(viewModel.isDelivery ? "Delivery Details" : "Pickup Slot")
-                .font(GagTypography.titleSmall)
+                .font(GagTypography.titleMedium)
                 .foregroundStyle(GagColors.onSurface)
 
             if viewModel.isDelivery {
@@ -229,6 +234,10 @@ struct CheckoutView: View {
         .padding(GagShapes.spacingM)
         .background(GagColors.surfaceVariant)
         .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
+        .overlay(
+            GagShapes.cornerRadius(GagShapes.radiusLarge)
+                .stroke(GagColors.ink, lineWidth: 1)
+        )
     }
 
     /// Android's `03 · Special instructions` section.
@@ -255,7 +264,7 @@ struct CheckoutView: View {
             .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
             .overlay(
                 GagShapes.cornerRadius(GagShapes.radiusLarge)
-                    .stroke(GagColors.outlineVariant, lineWidth: 1)
+                    .stroke(GagColors.ink, lineWidth: 1.5)
             )
             .accessibilityIdentifier("specialInstructionsField")
             .accessibilityLabel("Special instructions, optional")
@@ -270,15 +279,17 @@ struct CheckoutView: View {
         } label: {
             Text(option.label)
                 .font(GagTypography.labelLarge)
-                .foregroundStyle(isSelected ? Color.white : GagColors.onSurface)
+                .foregroundStyle(isSelected ? Color(hex: 0xFFFDF9) : GagColors.onSurface)
                 .padding(.horizontal, GagShapes.spacingM)
-                .padding(.vertical, GagShapes.spacingS)
-                .background(isSelected ? GagColors.brandOrange : GagColors.surfaceVariant)
+                .frame(height: 36)
+                .background(isSelected ? GagColors.brandOrange : GagColors.surface)
                 .clipShape(GagShapes.cornerRadius(GagShapes.radiusPill))
                 .overlay(
                     GagShapes.cornerRadius(GagShapes.radiusPill)
-                        .stroke(isSelected ? GagColors.brandOrange : GagColors.outlineVariant, lineWidth: 1)
+                        .stroke(GagColors.ink, lineWidth: isSelected ? 1.5 : 1)
                 )
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("pickupDateChip")
@@ -459,51 +470,49 @@ struct CheckoutView: View {
         ScrollView {
             VStack(spacing: GagShapes.spacingL) {
                 VStack(spacing: GagShapes.spacingM) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 64))
-                        .foregroundStyle(GagColors.success)
+                    CraveBlob(systemImage: "checkmark", tint: GagColors.craveChartreuse, size: 78)
+                    Text("ORDER CONFIRMED")
+                        .font(GagTypography.eyebrow)
+                        .tracking(1.2)
+                        .foregroundStyle(GagColors.onSurfaceVariant)
                     Text("Order Placed!")
-                        .font(GagTypography.titleLarge)
+                        .font(GagTypography.displaySmall)
                         .foregroundStyle(GagColors.onSurface)
                     Text("Campus Checkout")
                         .font(GagTypography.titleMedium)
                         .foregroundStyle(GagColors.brandOrange)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.top, GagShapes.spacingXL)
+                .padding(.top, GagShapes.spacingL)
 
-                VStack(alignment: .leading, spacing: GagShapes.spacingS) {
-                    Text(order.outletName)
-                        .font(GagTypography.titleSmall)
-                        .foregroundStyle(GagColors.onSurface)
-                    Text("Order \(order.orderNumber)")
-                        .font(GagTypography.labelMedium)
-                        .foregroundStyle(GagColors.brandOrange)
-                    if let slot = order.pickupSlot {
-                        confirmationRow("Pickup", slot.displayTime)
-                    }
-                    confirmationRow("Total", Formatters.price(order.total))
-                    confirmationRow("Payment", order.paymentMethod.displayName)
-                    confirmationRow("Status", order.status.displayName)
+                CraveBrutalCard {
+                    VStack(alignment: .leading, spacing: GagShapes.spacingS) {
+                        Text(order.outletName)
+                            .font(GagTypography.titleMedium)
+                            .foregroundStyle(GagColors.onSurface)
+                        Text("Order \(order.orderNumber)")
+                            .font(GagTypography.mono)
+                            .foregroundStyle(GagColors.brandOrange)
+                        if let slot = order.pickupSlot {
+                            confirmationRow("Pickup", slot.displayTime)
+                        }
+                        confirmationRow("Total", Formatters.price(order.total))
+                        confirmationRow("Payment", order.paymentMethod.displayName)
+                        confirmationRow("Status", order.status.displayName)
 
-                    HStack(spacing: GagShapes.spacingM) {
-                        Button("Track") {
-                            successOrder = order
-                            showTracking = true
+                        HStack(spacing: GagShapes.spacingM) {
+                            GagButton(title: "Track Order", style: .primary) {
+                                successOrder = order
+                                showTracking = true
+                            }
+                            GagButton(title: "Pickup QR", style: .secondary) {
+                                successOrder = order
+                                showQR = true
+                            }
                         }
-                        .font(GagTypography.labelLarge)
-                        .foregroundStyle(GagColors.brandOrange)
-                        Spacer()
-                        Button("Pickup QR") {
-                            successOrder = order
-                            showQR = true
-                        }
-                        .font(GagTypography.labelLarge)
-                        .foregroundStyle(GagColors.brandOrange)
+                        .padding(.top, GagShapes.spacingS)
                     }
-                    .padding(.top, GagShapes.spacingS)
                 }
-                .gagCard()
 
                 Text("You'll receive a notification when it's ready for pickup.")
                     .font(GagTypography.bodyMedium)
@@ -554,11 +563,11 @@ struct PickupSlotRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(GagShapes.spacingM)
-            .background(isSelected ? GagColors.brandOrange.opacity(0.15) : GagColors.surface)
+            .background(isSelected ? GagColors.brandOrangeContainer : GagColors.surface)
             .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
             .overlay(
                 GagShapes.cornerRadius(GagShapes.radiusLarge)
-                    .stroke(isSelected ? GagColors.brandOrange : GagColors.outlineVariant, lineWidth: isSelected ? 2 : 1)
+                    .stroke(isSelected ? GagColors.ink : GagColors.outline, lineWidth: isSelected ? 2 : 1)
             )
         }
         .buttonStyle(.plain)

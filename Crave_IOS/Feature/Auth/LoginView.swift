@@ -13,53 +13,68 @@ struct LoginView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: GagShapes.spacingXL) {
-                // Brand header
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(AppConfig.appDisplayName)
-                        .font(GagTypography.displayMedium)
-                        .foregroundStyle(GagColors.onBackground)
-                    Text("Welcome back. Order ahead and skip the queue.")
-                        .font(GagTypography.bodyMedium)
-                        .foregroundStyle(GagColors.onSurfaceVariant)
+            VStack(alignment: .leading, spacing: GagShapes.spacingL) {
+                // Brand header (Android Paper + Ink editorial identity)
+                VStack(alignment: .leading, spacing: GagShapes.spacingM) {
+                    HStack {
+                        CraveBrandMark(scale: 1.05)
+                        Spacer()
+                        CraveSticker(text: "SRMIST KTR", tint: GagColors.craveAqua)
+                    }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("SIGN IN TO ORDER")
+                            .font(GagTypography.eyebrow)
+                            .tracking(1.2)
+                            .foregroundStyle(GagColors.onSurfaceVariant)
+                        Text("Welcome back.")
+                            .font(GagTypography.displayMedium)
+                            .foregroundStyle(GagColors.onBackground)
+                        Text("Order ahead from campus kitchens and skip the queue.")
+                            .font(GagTypography.bodyMedium)
+                            .foregroundStyle(GagColors.onSurfaceVariant)
+                    }
                 }
-                .padding(.top, GagShapes.spacingXXL)
+                .padding(.top, GagShapes.spacingXL)
 
                 if !appState.isBackendConfigured {
                     GagNotConfiguredBanner()
                 }
 
-                VStack(spacing: GagShapes.spacingL) {
-                    GagTextField(
-                        title: "Email",
-                        text: $email,
-                        placeholder: "you@srmist.edu.in",
-                        textContentType: .emailAddress,
-                        keyboardType: .emailAddress,
-                        accessibilityIdentifier: "loginEmail"
-                    )
-                    GagTextField(
-                        title: "Password",
-                        text: $password,
-                        kind: .secure,
-                        textContentType: .password,
-                        accessibilityIdentifier: "loginPassword"
-                    )
-                }
+                CraveBrutalCard(padding: GagShapes.spacingL) {
+                    VStack(spacing: GagShapes.spacingL) {
+                        GagTextField(
+                            title: "Email",
+                            text: $email,
+                            placeholder: "you@srmist.edu.in",
+                            textContentType: .emailAddress,
+                            keyboardType: .emailAddress,
+                            accessibilityIdentifier: "loginEmail"
+                        )
+                        GagTextField(
+                            title: "Password",
+                            text: $password,
+                            kind: .secure,
+                            textContentType: .password,
+                            accessibilityIdentifier: "loginPassword"
+                        )
 
-                if let errorMessage {
-                    Text(errorMessage)
-                        .font(GagTypography.labelMedium)
-                        .foregroundStyle(GagColors.error)
-                }
+                        if let errorMessage {
+                            Text(errorMessage)
+                                .font(GagTypography.labelMedium)
+                                .foregroundStyle(GagColors.error)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
 
-                GagButton(
-                    title: "Sign In",
-                    isLoading: isSigningIn,
-                    isEnabled: !email.isEmpty && !password.isEmpty,
-                    accessibilityIdentifier: "signInButton",
-                    action: { Task { await signIn() } }
-                )
+                        GagButton(
+                            title: "Sign In",
+                            isLoading: isSigningIn,
+                            isEnabled: !email.isEmpty && !password.isEmpty,
+                            accessibilityIdentifier: "signInButton",
+                            action: { Task { await signIn() } }
+                        )
+                    }
+                }
 
                 HStack(spacing: GagShapes.spacingXS) {
                     Text("New here?")
@@ -68,15 +83,17 @@ struct LoginView: View {
                     Button("Create an account") {
                         showRegister = true
                     }
-                    .font(GagTypography.bodyMedium)
+                    .font(GagTypography.labelLarge)
                     .foregroundStyle(GagColors.brandOrange)
                     .buttonStyle(.plain)
+                    .frame(minHeight: 44)
                 }
                 .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, GagShapes.spacingXL)
+            .padding(.horizontal, GagShapes.pagePadding)
+            .padding(.bottom, GagShapes.spacingXL)
         }
-        .background(GagColors.background)
+        .background(GagColors.background.ignoresSafeArea())
         .scrollDismissesKeyboard(.interactively)
         .sheet(isPresented: $showRegister) {
             RegisterView()

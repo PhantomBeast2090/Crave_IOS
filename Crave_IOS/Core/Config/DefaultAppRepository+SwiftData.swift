@@ -21,10 +21,14 @@ final class SwiftDataAppRepositoryFactory {
         let admin = SupabaseAdminRepository(client: client)
         let reviews = SupabaseReviewRepository(client: client)
         let vendorCatalog = SupabaseVendorCatalogRepository(client: client, auth: client.auth)
+        let management = SupabaseManagementRepository(client: client)
+        let support = SupabaseSupportRepository(client: client, auth: client.auth)
 
         return DefaultAppRepository(outlets: outlets, food: food, cart: cart,
                                     orders: orders, notifications: notifications,
                                     payments: payments, admin: admin, reviews: reviews,
-                                    vendorCatalog: vendorCatalog)
+                                    vendorCatalog: vendorCatalog,
+                                    management: management,
+                                    support: support)
     }
 }

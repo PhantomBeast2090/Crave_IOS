@@ -112,7 +112,7 @@ final class SupabaseOutletRepository: OutletRepository, Sendable {
 
 // MARK: - Outlet DTO → Domain Mapping
 
-extension OutletDto {
+nonisolated extension OutletDto {
     func toDomain() -> Outlet {
         let operatingHours = operatingHours ?? OperatingHoursDto(openTime: "08:00", closeTime: "22:00", daysOpen: ["Mon","Tue","Wed","Thu","Fri"])
         

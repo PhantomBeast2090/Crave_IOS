@@ -22,8 +22,9 @@
 		4F64E69000000000000000F4 /* ExploreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F64E69000000000000000F5 /* ExploreTests.swift */; };
 		4F64E69000000000000000F6 /* DeliveryModeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F64E69000000000000000F7 /* DeliveryModeTests.swift */; };
 		4F64E69000000000000000F8 /* RegistrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F64E69000000000000000F9 /* RegistrationTests.swift */; };
+		4F64E69000000000000000FA /* VendorRulesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F64E69000000000000000FB /* VendorRulesTests.swift */; };
+		4F64E69000000000000000FC /* MigrationFoundationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F64E69000000000000000FD /* MigrationFoundationTests.swift */; };
 		4F64E69000000000000000E1 /* AcceptanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F64E69000000000000000E3 /* AcceptanceTests.swift */; };
-		4F64E69000000000000000E2 /* ReproTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F64E69000000000000000E4 /* ReproTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -59,9 +60,10 @@
 		4F64E69000000000000000F5 /* ExploreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreTests.swift; sourceTree = "<group>"; };
 		4F64E69000000000000000F7 /* DeliveryModeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeliveryModeTests.swift; sourceTree = "<group>"; };
 		4F64E69000000000000000F9 /* RegistrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegistrationTests.swift; sourceTree = "<group>"; };
+		4F64E69000000000000000FB /* VendorRulesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VendorRulesTests.swift; sourceTree = "<group>"; };
+		4F64E69000000000000000FD /* MigrationFoundationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MigrationFoundationTests.swift; sourceTree = "<group>"; };
 		4F64E69000000000000000E3 /* AcceptanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcceptanceTests.swift; sourceTree = "<group>"; };
 		4F64E69000000000000000E5 /* Crave_IOUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = Crave_IOUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		4F64E69000000000000000E4 /* ReproTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReproTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -149,6 +151,8 @@
 				4F64E69000000000000000F5 /* ExploreTests.swift */,
 				4F64E69000000000000000F7 /* DeliveryModeTests.swift */,
 				4F64E69000000000000000F9 /* RegistrationTests.swift */,
+				4F64E69000000000000000FB /* VendorRulesTests.swift */,
+				4F64E69000000000000000FD /* MigrationFoundationTests.swift */,
 			);
 			path = Crave_IOSTests;
 			sourceTree = "<group>";
@@ -157,7 +161,6 @@
 			isa = PBXGroup;
 			children = (
 				4F64E69000000000000000E3 /* AcceptanceTests.swift */,
-				4F64E69000000000000000E4 /* ReproTests.swift */,
 			);
 			path = Crave_IOUITests;
 			sourceTree = "<group>";
@@ -322,6 +325,8 @@
 				4F64E69000000000000000F4 /* ExploreTests.swift in Sources */,
 				4F64E69000000000000000F6 /* DeliveryModeTests.swift in Sources */,
 				4F64E69000000000000000F8 /* RegistrationTests.swift in Sources */,
+				4F64E69000000000000000FA /* VendorRulesTests.swift in Sources */,
+				4F64E69000000000000000FC /* MigrationFoundationTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -330,7 +335,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				4F64E69000000000000000E1 /* AcceptanceTests.swift in Sources */,
-				4F64E69000000000000000E2 /* ReproTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

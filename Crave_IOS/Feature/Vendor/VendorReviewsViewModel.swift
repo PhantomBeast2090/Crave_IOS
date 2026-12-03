@@ -94,6 +94,50 @@ final class VendorReviewsViewModel {
         }
     }
 
+    func deleteFoodReply(_ review: FoodReview) async {
+        guard let reply = review.vendorReply, busyReviewId == nil else { return }
+        busyReviewId = review.id
+        actionError = nil
+        defer { busyReviewId = nil }
+        do {
+            try await repository.deleteVendorReply(replyId: reply.id)
+            if case .loaded(var food, let outlet) = state {
+                food = food.map { $0.id == review.id ? FoodReview(
+                    id: $0.id, studentId: $0.studentId, studentName: $0.studentName,
+                    foodItemId: $0.foodItemId, orderId: $0.orderId, orderItemId: $0.orderItemId,
+                    rating: $0.rating, reviewText: $0.reviewText, isVisible: $0.isVisible,
+                    createdAt: $0.createdAt, updatedAt: $0.updatedAt, vendorReply: nil
+                ) : $0 }
+                state = .loaded(food: food, outlet: outlet)
+            }
+        } catch is CancellationError {
+        } catch {
+            actionError = error.localizedDescription
+        }
+    }
+
+    func deleteOutletReply(_ review: OutletReview) async {
+        guard let reply = review.vendorReply, busyReviewId == nil else { return }
+        busyReviewId = review.id
+        actionError = nil
+        defer { busyReviewId = nil }
+        do {
+            try await repository.deleteVendorOutletReply(replyId: reply.id)
+            if case .loaded(let food, var outlet) = state {
+                outlet = outlet.map { $0.id == review.id ? OutletReview(
+                    id: $0.id, studentId: $0.studentId, studentName: $0.studentName,
+                    outletId: $0.outletId, orderId: $0.orderId, rating: $0.rating,
+                    reviewText: $0.reviewText, isVisible: $0.isVisible, createdAt: $0.createdAt,
+                    updatedAt: $0.updatedAt, vendorReply: nil
+                ) : $0 }
+                state = .loaded(food: food, outlet: outlet)
+            }
+        } catch is CancellationError {
+        } catch {
+            actionError = error.localizedDescription
+        }
+    }
+
     private func submit(
         reviewId: String,
         text: String,

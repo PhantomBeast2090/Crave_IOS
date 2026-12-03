@@ -14,12 +14,27 @@ final class SupabaseVendorCatalogRepository: VendorCatalogRepository, Sendable {
         let userId = try requireUserId()
         let rows: [VendorOutletRow] = try await client
             .from("outlets")
-            .select("id,name,is_open,is_active")
+            .select("id,name,description,phone,is_open,is_active,operating_hours,building,floor,location_description")
             .eq("vendor_id", value: userId)
             .order("name")
             .execute()
             .value
-        return rows.map { VendorOutlet(id: $0.id, name: $0.name, isOpen: $0.isOpen, isActive: $0.isActive) }
+        return rows.map {
+            VendorOutlet(
+                id: $0.id,
+                name: $0.name,
+                description: $0.description ?? "",
+                phone: $0.phone ?? "",
+                isOpen: $0.isOpen,
+                isActive: $0.isActive,
+                openTime: $0.operatingHours?.openTime ?? "08:00",
+                closeTime: $0.operatingHours?.closeTime ?? "22:00",
+                daysOpen: $0.operatingHours?.daysOpen ?? [],
+                building: $0.building ?? "",
+                floor: $0.floor ?? "",
+                locationDescription: $0.locationDescription ?? ""
+            )
+        }
     }
 
     func getCategories() async throws -> [FoodCategory] {
@@ -117,8 +132,11 @@ final class SupabaseVendorCatalogRepository: VendorCatalogRepository, Sendable {
         newQuantity: Int,
         lowStockThreshold: Int
     ) async throws {
-        guard (0...99_999).contains(newQuantity), (0...10_000).contains(lowStockThreshold) else {
-            throw AppError.message("Enter valid stock values.")
+        if let error = VendorRules.validateStock(String(newQuantity)) {
+            throw AppError.message(error)
+        }
+        if let error = VendorRules.validateLowThreshold(String(lowStockThreshold)) {
+            throw AppError.message(error)
         }
         let rows: [IdRow] = try await client
             .from("inventory")
@@ -157,8 +175,11 @@ final class SupabaseVendorCatalogRepository: VendorCatalogRepository, Sendable {
         guard try await ownedOutletIds().contains(outletId) else {
             throw AppError.message("That outlet does not belong to your account.")
         }
-        guard let open = parseMinutes(openTime), let close = parseMinutes(closeTime), close > open else {
-            throw AppError.message("Closing time must be after opening time.")
+        if let error = VendorRules.validateHours(open: openTime, close: closeTime) {
+            throw AppError.message(error)
+        }
+        if let error = VendorRules.validatePhone(phone ?? "") {
+            throw AppError.message(error)
         }
         let payload = OutletWrite(
             isOpen: isOpen,
@@ -196,15 +217,15 @@ final class SupabaseVendorCatalogRepository: VendorCatalogRepository, Sendable {
         guard try await ownedOutletIds().contains(outletId) else {
             throw AppError.message("That outlet does not belong to your account.")
         }
-        guard validTime(startTime), validTime(endTime), startTime < endTime else {
-            throw AppError.message("Enter valid start and end times.")
-        }
-        guard (1...500).contains(capacity) else {
-            throw AppError.message("Capacity must be between 1 and 500.")
-        }
         let existing = try await getSlots(outletId: outletId, date: date)
-        if existing.contains(where: { startTime < $0.endTime && endTime > $0.startTime }) {
-            throw AppError.message("This slot overlaps an existing slot.")
+        if let error = VendorRules.validateNewSlot(
+            date: date,
+            startTime: startTime,
+            endTime: endTime,
+            capacity: capacity,
+            existing: existing
+        ) {
+            throw AppError.message(error)
         }
         try await client
             .from("pickup_slots")
@@ -213,8 +234,8 @@ final class SupabaseVendorCatalogRepository: VendorCatalogRepository, Sendable {
     }
 
     func updateSlotCapacity(_ slot: VendorPickupSlot, capacity: Int) async throws {
-        guard (1...500).contains(capacity), capacity >= slot.bookedCount else {
-            throw AppError.message("Capacity must be at least the number already booked.")
+        if let error = VendorRules.validateCapacityChange(slot, newCapacity: capacity) {
+            throw AppError.message(error)
         }
         let rows: [IdRow] = try await client
             .from("pickup_slots")
@@ -231,8 +252,8 @@ final class SupabaseVendorCatalogRepository: VendorCatalogRepository, Sendable {
     }
 
     func deleteSlot(_ slot: VendorPickupSlot) async throws {
-        guard slot.bookedCount == 0, !slot.isPast else {
-            throw AppError.message("Only unused future slots can be removed.")
+        if let error = VendorRules.canDeleteSlot(slot) {
+            throw AppError.message(error)
         }
         let rows: [IdRow] = try await client
             .from("pickup_slots")
@@ -264,39 +285,18 @@ final class SupabaseVendorCatalogRepository: VendorCatalogRepository, Sendable {
     }
 
     private func validate(_ draft: VendorFoodDraft) throws -> Double {
-        let price = Double(draft.priceText.trimmingCharacters(in: .whitespacesAndNewlines))
-        guard draft.name.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 else {
-            throw AppError.message("Enter a name with at least 2 characters.")
+        let errors = VendorRules.validateFood(draft)
+        if let first = errors.first {
+            throw AppError.message(first)
         }
-        guard let price, price > 0, price <= 10_000 else { throw AppError.message("Enter a price between ₹0 and ₹10,000.") }
-        guard draft.description.count <= 500 else { throw AppError.message("Keep the description under 500 characters.") }
-        guard !draft.categoryId.isEmpty else { throw AppError.message("Choose a category.") }
-        guard let prep = Int(draft.prepTimeText), (0...180).contains(prep) else {
-            throw AppError.message("Preparation time must be between 0 and 180 minutes.")
-        }
-        if !draft.imageUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-           !(draft.imageUrl.hasPrefix("https://") && !draft.imageUrl.contains(" ") && draft.imageUrl.count <= 500) {
-            throw AppError.message("Use a full https:// image link or leave it empty.")
+        guard let price = VendorRules.parsePrice(draft.priceText) else {
+            throw AppError.message("Enter a price")
         }
         return price
     }
 
-    private func parseMinutes(_ value: String) -> Int? {
-        let parts = value.split(separator: ":")
-        guard parts.count == 2, let hour = Int(parts[0]), let minute = Int(parts[1]), (0...23).contains(hour), (0...59).contains(minute) else { return nil }
-        return hour * 60 + minute
-    }
-
-    private func validTime(_ value: String) -> Bool {
-        let parts = value.split(separator: ":")
-        guard parts.count == 2, let hour = Int(parts[0]), let minute = Int(parts[1]) else { return false }
-        return (0...23).contains(hour) && (0...59).contains(minute)
-    }
-
     private func slotStatus(booked: Int, capacity: Int) -> String {
-        if booked >= capacity { return "FULL" }
-        if Double(booked) >= Double(capacity) * 0.8 { return "LIMITED" }
-        return "AVAILABLE"
+        VendorRules.slotStatus(booked: booked, capacity: capacity).rawValue
     }
 }
 
@@ -311,13 +311,31 @@ private struct IdRow: Decodable, Sendable {
 private struct VendorOutletRow: Decodable, Sendable {
     let id: String
     let name: String
+    let description: String?
+    let phone: String?
     let isOpen: Bool
     let isActive: Bool
+    let operatingHours: OperatingHoursRow?
+    let building: String?
+    let floor: String?
+    let locationDescription: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, name
+        case id, name, description, phone, building, floor
         case isOpen = "is_open"
         case isActive = "is_active"
+        case operatingHours = "operating_hours"
+        case locationDescription = "location_description"
+    }
+}
+
+private struct OperatingHoursRow: Decodable, Sendable {
+    let openTime: String
+    let closeTime: String
+    let daysOpen: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case openTime, closeTime, daysOpen
     }
 }
 

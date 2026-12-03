@@ -8,26 +8,20 @@ struct SplashView: View {
     
     var body: some View {
         ZStack {
-            AppTheme.screenBackground
-            
-            VStack(spacing: GagShapes.spacingXL) {
-                Image(systemName: "fork.knife.circle.fill")
-                    .font(.system(size: 80))
-                    .foregroundStyle(GagColors.brandOrange)
+            GagColors.background.ignoresSafeArea()
+
+            VStack(spacing: GagShapes.spacingL) {
+                CraveBrandMark(scale: 1.45)
                     .scaleEffect(logoScale)
                     .opacity(logoOpacity)
-                
-                Text(AppConfig.appDisplayName)
-                    .font(GagTypography.displayLarge)
-                    .foregroundStyle(GagColors.onBackground)
-                    .opacity(logoOpacity)
-                
-                Text(AppConfig.appTagline)
-                    .font(GagTypography.bodyMedium)
+
+                Text(AppConfig.appTagline.uppercased())
+                    .font(GagTypography.eyebrow)
+                    .tracking(1.4)
                     .foregroundStyle(GagColors.onSurfaceVariant)
                     .opacity(logoOpacity)
             }
-            
+
             VStack {
                 Spacer()
                 if !appState.isBackendConfigured {
@@ -38,7 +32,7 @@ struct SplashView: View {
             }
         }
         .onAppear {
-            withAnimation(reduceMotion ? nil : .spring(response: 0.8, dampingFraction: 0.6)) {
+            withAnimation(reduceMotion ? nil : .spring(response: 0.7, dampingFraction: 0.65)) {
                 logoScale = 1.0
                 logoOpacity = 1.0
             }

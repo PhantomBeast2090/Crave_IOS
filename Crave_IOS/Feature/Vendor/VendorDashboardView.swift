@@ -18,7 +18,10 @@ struct VendorDashboardView: View {
         }
         .background(AppTheme.screenBackground)
         .navigationTitle("Vendor Dashboard")
-        .task { await setupViewModel() }
+        .task {
+            await setupViewModel()
+            await pollDashboard()
+        }
         .sheet(isPresented: $showScanner) {
             NavigationStack { VendorScannerView() }
         }
@@ -42,6 +45,22 @@ struct VendorDashboardView: View {
         await vm.load()
     }
 
+    /// Android's dashboard re-fetches every 15 s while it is on screen
+    /// (`LaunchedEffect` + `delay(15_000)`), so new orders appear without a
+    /// manual refresh. Failures stay silent to avoid replacing a loaded board
+    /// with an error banner.
+    private func pollDashboard() async {
+        while !Task.isCancelled {
+            do {
+                try await Task.sleep(for: .seconds(15))
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            await viewModel?.refreshSilently()
+        }
+    }
+
     @ViewBuilder
     private func content(viewModel: VendorDashboardViewModel) -> some View {
         switch viewModel.state {
@@ -60,10 +79,15 @@ struct VendorDashboardView: View {
     private func dashboardContent(viewModel: VendorDashboardViewModel) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: GagShapes.spacingL) {
-                HStack(spacing: GagShapes.spacingM) {
-                    GagStatTile(title: "Pending", value: "\(viewModel.pendingCount)", accent: GagColors.info)
-                    GagStatTile(title: "Preparing", value: "\(viewModel.preparingCount)", accent: GagColors.amber)
-                    GagStatTile(title: "Ready", value: "\(viewModel.readyCount)", accent: GagColors.success)
+                VStack(spacing: GagShapes.spacingS) {
+                    HStack(spacing: GagShapes.spacingM) {
+                        GagStatTile(title: "New", value: "\(viewModel.pendingCount)", accent: GagColors.statusPlaced)
+                        GagStatTile(title: "Accepted", value: "\(viewModel.acceptedCount)", accent: GagColors.statusAccepted)
+                    }
+                    HStack(spacing: GagShapes.spacingM) {
+                        GagStatTile(title: "Cooking", value: "\(viewModel.preparingCount)", accent: GagColors.statusPreparing)
+                        GagStatTile(title: "Ready", value: "\(viewModel.readyCount)", accent: GagColors.statusReady)
+                    }
                 }
 
                 if let actionError = viewModel.actionError {
@@ -132,6 +156,12 @@ struct VendorOrderCard: View {
                 Label("Pickup: \(slot.displayTime)", systemImage: "clock")
                     .font(GagTypography.labelMedium)
                     .foregroundStyle(GagColors.info)
+            }
+
+            if let note = order.specialInstructions, !note.isEmpty {
+                Text("Note: \(note)")
+                    .font(GagTypography.bodySmall)
+                    .foregroundStyle(GagColors.brandOrangeDark)
             }
 
             if viewModel.actionOrderId == order.id {

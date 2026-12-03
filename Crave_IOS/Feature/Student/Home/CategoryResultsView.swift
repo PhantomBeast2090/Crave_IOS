@@ -16,7 +16,7 @@ struct CategoryResultsView: View {
                 GagLoadingView(message: "Loading \(category.name)…")
             }
         }
-        .background(AppTheme.screenBackground)
+        .background(GagColors.background.ignoresSafeArea())
         .navigationTitle(category.name)
         .navigationBarTitleDisplayMode(.large)
         .task { await setup() }
@@ -90,15 +90,32 @@ struct CategoryResultsView: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("\(category.name). Find it around campus.")
 
-                Text("\(viewModel.dishCount) dishes across \(viewModel.visibleSections.count) outlets")
-                    .font(GagTypography.labelMedium)
+                let count = viewModel.visibleDishCount
+                let outletCount = viewModel.visibleSections.count
+                Text("\(count) dish\(count == 1 ? "" : "es") across \(outletCount) outlet\(outletCount == 1 ? "" : "s")")
+                    .font(GagTypography.mono)
                     .foregroundStyle(GagColors.onSurfaceVariant)
-                    .padding(.horizontal, GagShapes.spacingL)
+                    .padding(.horizontal, GagShapes.pagePadding)
 
                 filterRow(viewModel: viewModel)
 
-                ForEach(viewModel.visibleSections) { section in
-                    outletSection(section)
+                if viewModel.visibleSections.isEmpty {
+                    GagEmptyView(
+                        icon: "line.3.horizontal.decrease.circle",
+                        title: "No matching dishes",
+                        message: "Try clearing a filter to see all \(category.name) options.",
+                        actionTitle: "Clear filters",
+                        action: {
+                            viewModel.dietFilter = .all
+                            viewModel.under100Only = false
+                        }
+                    )
+                    .padding(.horizontal, GagShapes.pagePadding)
+                    .padding(.top, GagShapes.spacingL)
+                } else {
+                    ForEach(viewModel.visibleSections) { section in
+                        outletSection(section)
+                    }
                 }
             }
             .padding(.vertical, GagShapes.spacingM)
@@ -114,15 +131,18 @@ struct CategoryResultsView: View {
                     } label: {
                         Text(option.rawValue)
                             .font(GagTypography.labelMedium)
-                            .foregroundStyle(viewModel.dietFilter == option ? .white : GagColors.onSurface)
+                            .foregroundStyle(viewModel.dietFilter == option ? Color(hex: 0xFFFDF9) : GagColors.onSurface)
                             .padding(.horizontal, GagShapes.spacingM)
-                            .padding(.vertical, GagShapes.spacingS)
+                            .frame(height: 34)
                             .background(
                                 viewModel.dietFilter == option
                                     ? GagColors.brandOrange
-                                    : GagColors.surfaceVariant
+                                    : GagColors.surface
                             )
-                            .clipShape(GagShapes.cornerRadius(GagShapes.radiusPill))
+                            .clipShape(Capsule())
+                            .overlay(Capsule().stroke(GagColors.ink, lineWidth: viewModel.dietFilter == option ? 1.5 : 1))
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -131,19 +151,22 @@ struct CategoryResultsView: View {
                 } label: {
                     Text("Under ₹100")
                         .font(GagTypography.labelMedium)
-                        .foregroundStyle(viewModel.under100Only ? .white : GagColors.onSurface)
+                        .foregroundStyle(viewModel.under100Only ? Color(hex: 0xFFFDF9) : GagColors.onSurface)
                         .padding(.horizontal, GagShapes.spacingM)
-                        .padding(.vertical, GagShapes.spacingS)
+                        .frame(height: 34)
                         .background(
                             viewModel.under100Only
                                 ? GagColors.brandOrange
-                                : GagColors.surfaceVariant
+                                : GagColors.surface
                         )
-                        .clipShape(GagShapes.cornerRadius(GagShapes.radiusPill))
+                        .clipShape(Capsule())
+                        .overlay(Capsule().stroke(GagColors.ink, lineWidth: viewModel.under100Only ? 1.5 : 1))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, GagShapes.spacingL)
+            .padding(.horizontal, GagShapes.pagePadding)
         }
     }
 
@@ -157,12 +180,12 @@ struct CategoryResultsView: View {
                         .font(GagTypography.titleSmall)
                         .foregroundStyle(GagColors.onSurface)
                     Spacer()
-                    Text("\(section.dishes.count) options" + (section.dishes.count == 1 ? "" : "s"))
+                    Text(CategoryResultsViewModel.optionCountLabel(section.dishes.count))
                         .font(GagTypography.labelSmall)
                         .foregroundStyle(GagColors.onSurfaceVariant)
                     if let from = section.fromPrice {
                         Text("from \(Formatters.price(from))")
-                            .font(GagTypography.labelMedium)
+                            .font(GagTypography.mono)
                             .foregroundStyle(GagColors.brandOrange)
                     }
                     Image(systemName: "chevron.right")

@@ -7,11 +7,12 @@ final class AdminDashboardViewModel {
     enum State {
         case idle
         case loading
-        case loaded(stats: SystemStats, outlets: [Outlet])
+        case loaded(analytics: ManagementAnalytics, outlets: [Outlet])
         case error(message: String)
     }
 
     private(set) var state: State = .idle
+    private(set) var pendingVendorCount: Int = 0
     private(set) var togglingOutletId: String?
     private(set) var actionError: String?
 
@@ -21,8 +22,8 @@ final class AdminDashboardViewModel {
         self.repository = repository
     }
 
-    var stats: SystemStats? {
-        if case .loaded(let stats, _) = state { return stats }
+    var analytics: ManagementAnalytics? {
+        if case .loaded(let analytics, _) = state { return analytics }
         return nil
     }
 
@@ -43,17 +44,29 @@ final class AdminDashboardViewModel {
 
     private func fetch() async {
         do {
-            async let stats = repository.admin.getSystemStats()
-            async let outlets = repository.outlets.refreshAllOutlets()
-            state = .loaded(stats: try await stats, outlets: try await outlets)
+            async let analyticsTask = repository.management.getAnalytics()
+            async let outletsTask = repository.outlets.refreshAllOutlets()
+            async let vendorsTask = fetchPendingVendorCountBestEffort()
+            let (analyticsResult, outletsResult) = try await (analyticsTask, outletsTask)
+            pendingVendorCount = await vendorsTask
+            state = .loaded(analytics: analyticsResult, outlets: outletsResult)
         } catch is CancellationError {
             if case .loading = state { state = .idle }
         } catch {
-            if stats == nil {
+            if analytics == nil {
                 state = .error(message: error.localizedDescription)
             } else {
                 actionError = error.localizedDescription
             }
+        }
+    }
+
+    private func fetchPendingVendorCountBestEffort() async -> Int {
+        do {
+            let vendors = try await repository.management.getVendors()
+            return vendors.filter { $0.role == .pendingVendor }.count
+        } catch {
+            return pendingVendorCount
         }
     }
 
@@ -63,7 +76,7 @@ final class AdminDashboardViewModel {
         actionError = nil
         defer { togglingOutletId = nil }
         do {
-            try await repository.admin.toggleOutletStatus(outletId: outlet.id, isOpen: isOpen)
+            try await repository.management.toggleOutletStatus(outletId: outlet.id, isOpen: isOpen)
             await fetch()
         } catch is CancellationError {
         } catch {

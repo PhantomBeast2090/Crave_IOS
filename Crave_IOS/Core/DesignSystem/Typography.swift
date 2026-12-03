@@ -1,28 +1,29 @@
 import SwiftUI
 
-/// Typography scale used across the app (FontFamily.Default in Android terms).
-///
-/// All slots use TextStyles (not fixed sizes) so they follow Dynamic Type.
-/// Default-size mapping preserves the previous fixed sizes, except for three
-/// ±1pt approximations noted below (22→24 had no matching style, etc.).
+/// Typography scale ported from Android (`core/ui/theme/Typography.kt`),
+/// backed by `Space Grotesk` and `DM Mono` with Dynamic Type scaling.
 nonisolated enum GagTypography {
-    // Display
-    static let displayLarge = Font.system(.largeTitle).weight(.bold) // 34
-    static let displayMedium = Font.system(.title).weight(.bold) // 28
-    static let displaySmall = Font.system(.title2).weight(.bold) // 22 (was 24)
+    // Display (Space Grotesk Bold / ExtraBold)
+    static let displayLarge = CraveFonts.grotesk(size: 36, weight: .heavy, relativeTo: .largeTitle)
+    static let displayMedium = CraveFonts.grotesk(size: 30, weight: .bold, relativeTo: .title)
+    static let displaySmall = CraveFonts.grotesk(size: 24, weight: .bold, relativeTo: .title2)
 
-    // Titles
-    static let titleLarge = Font.system(.title2).weight(.semibold) // 22
-    static let titleMedium = Font.system(.headline).weight(.semibold) // 17 (was 18)
-    static let titleSmall = Font.system(.callout).weight(.semibold) // 16
+    // Titles (Space Grotesk)
+    static let titleLarge = CraveFonts.grotesk(size: 20, weight: .bold, relativeTo: .title2)
+    static let titleMedium = CraveFonts.grotesk(size: 16, weight: .semibold, relativeTo: .headline)
+    static let titleSmall = CraveFonts.grotesk(size: 14, weight: .semibold, relativeTo: .callout)
 
-    // Body
-    static let bodyLarge = Font.system(.callout) // 16
-    static let bodyMedium = Font.system(.subheadline) // 15 (was 14)
-    static let bodySmall = Font.system(.caption) // 12
+    // Body (Space Grotesk)
+    static let bodyLarge = CraveFonts.grotesk(size: 16, weight: .regular, relativeTo: .callout)
+    static let bodyMedium = CraveFonts.grotesk(size: 14, weight: .regular, relativeTo: .subheadline)
+    static let bodySmall = CraveFonts.grotesk(size: 12, weight: .regular, relativeTo: .caption)
 
-    // Labels
-    static let labelLarge = Font.system(.subheadline).weight(.medium) // 15 (was 14)
-    static let labelMedium = Font.system(.caption).weight(.medium) // 12
-    static let labelSmall = Font.system(.caption2).weight(.medium) // 11 (was 10)
+    // Labels (Space Grotesk)
+    static let labelLarge = CraveFonts.grotesk(size: 13, weight: .semibold, relativeTo: .subheadline)
+    static let labelMedium = CraveFonts.grotesk(size: 12, weight: .medium, relativeTo: .caption)
+    static let labelSmall = CraveFonts.grotesk(size: 11, weight: .medium, relativeTo: .caption2)
+
+    // Editorial Technical Styles (DM Mono)
+    static let eyebrow = CraveFonts.mono(size: 10, medium: true, relativeTo: .caption2)
+    static let mono = CraveFonts.mono(size: 13, medium: true, relativeTo: .caption)
 }

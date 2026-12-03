@@ -16,8 +16,28 @@ struct VendorMenuView: View {
                 GagLoadingView(message: "Loading menu…")
             }
         }
-        .background(AppTheme.screenBackground)
+        .background(GagColors.background.ignoresSafeArea())
         .navigationTitle("Manage Menu")
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                NavigationLink {
+                    VendorInventoryView(repository: appState.repository.vendorCatalog)
+                } label: {
+                    Image(systemName: "shippingbox")
+                }
+                .accessibilityLabel("Inventory")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink {
+                    VendorFoodEditorView(repository: appState.repository.vendorCatalog) {
+                        Task { await viewModel?.refresh() }
+                    }
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .accessibilityLabel("Add item")
+            }
+        }
         .task { await setupViewModel() }
         .sheet(item: $editingItem) { item in
             NavigationStack {
@@ -30,15 +50,21 @@ struct VendorMenuView: View {
                         }
                     }
                     Section {
+                        let parsedPrice = VendorRules.parsePrice(editedPrice)
                         Button("Save Price") {
                             Task {
-                                if let price = Double(editedPrice), price > 0,
+                                if let price = parsedPrice,
                                    await viewModel?.updatePrice(item, price: price) == true {
                                     editingItem = nil
                                 }
                             }
                         }
-                        .disabled((Double(editedPrice) ?? 0) <= 0)
+                        .disabled(parsedPrice == nil)
+                        if parsedPrice == nil && !editedPrice.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Text("Enter a valid price up to ₹\(Int(VendorRules.maxPrice)) (max 2 decimals).")
+                                .font(GagTypography.labelSmall)
+                                .foregroundStyle(GagColors.error)
+                        }
                         // updatePrice surfaces failures on the VM; the sheet
                         // must show them (the list behind is not visible).
                         if let actionError = viewModel?.actionError {
@@ -88,7 +114,9 @@ struct VendorMenuView: View {
                     LazyVStack(spacing: GagShapes.spacingM) {
                         HStack {
                             NavigationLink {
-                                VendorFoodEditorView(repository: appState.repository.vendorCatalog)
+                                VendorFoodEditorView(repository: appState.repository.vendorCatalog) {
+                                    Task { await viewModel.refresh() }
+                                }
                             } label: {
                                 Label("Add item", systemImage: "plus")
                             }
@@ -117,18 +145,30 @@ struct VendorMenuView: View {
 
     private func menuRow(_ item: FoodItem, viewModel: VendorMenuViewModel) -> some View {
         HStack(spacing: GagShapes.spacingM) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(item.name)
-                    .font(GagTypography.bodyMedium)
-                    .foregroundStyle(GagColors.onSurface)
-                Text("\(Formatters.price(item.price)) · \(item.category)")
-                    .font(GagTypography.labelSmall)
-                    .foregroundStyle(GagColors.onSurfaceVariant)
-                Text(item.isAvailable ? "Available" : "Out of Stock")
-                    .font(GagTypography.labelMedium)
-                    .foregroundStyle(item.isAvailable ? GagColors.success : GagColors.error)
+            NavigationLink {
+                VendorFoodEditorView(
+                    repository: appState.repository.vendorCatalog,
+                    foodId: item.id
+                ) {
+                    Task { await viewModel.refresh() }
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.name)
+                        .font(GagTypography.bodyMedium)
+                        .foregroundStyle(GagColors.onSurface)
+                    Text("\(Formatters.price(item.price)) · \(item.category)")
+                        .font(GagTypography.labelSmall)
+                        .foregroundStyle(GagColors.onSurfaceVariant)
+                    Text(item.isAvailable ? "Available" : "Out of Stock")
+                        .font(GagTypography.labelMedium)
+                        .foregroundStyle(item.isAvailable ? GagColors.success : GagColors.error)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            Spacer()
+            .buttonStyle(.plain)
+
             if viewModel.updatingItemId == item.id {
                 ProgressView().tint(GagColors.brandOrange)
             } else {
@@ -138,6 +178,8 @@ struct VendorMenuView: View {
                     Image(systemName: "indianrupeesign.circle")
                         .font(.system(size: 20))
                         .foregroundStyle(GagColors.brandOrange)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Edit price for \(item.name)")
@@ -145,6 +187,8 @@ struct VendorMenuView: View {
                     Task { await viewModel.toggleDiet(item) }
                 } label: {
                     VegIndicator(isVeg: item.isVeg)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(item.isVeg ? "Mark \(item.name) non-vegetarian" : "Mark \(item.name) vegetarian")
@@ -159,6 +203,10 @@ struct VendorMenuView: View {
         .padding(GagShapes.spacingM)
         .background(GagColors.surface)
         .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
+        .overlay(
+            GagShapes.cornerRadius(GagShapes.radiusLarge)
+                .stroke(GagColors.ink, lineWidth: 1.5)
+        )
     }
 }
 

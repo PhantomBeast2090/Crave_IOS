@@ -6,6 +6,7 @@ struct VendorOrderDetailView: View {
     @Environment(AppState.self) private var appState
     @State private var viewModel: VendorOrderDetailViewModel?
     @State private var showRejectConfirm = false
+    @State private var showScanner = false
     let orderId: String
 
     var body: some View {
@@ -16,11 +17,14 @@ struct VendorOrderDetailView: View {
                 GagLoadingView(message: "Loading order…")
             }
         }
-        .background(AppTheme.screenBackground)
+        .background(GagColors.background.ignoresSafeArea())
         .navigationTitle("Order Details")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .task { await setupViewModel() }
+        .sheet(isPresented: $showScanner) {
+            NavigationStack { VendorScannerView() }
+        }
         .confirmationDialog("Reject this order?", isPresented: $showRejectConfirm, titleVisibility: .visible) {
             Button("Reject Order", role: .destructive) {
                 Task { await viewModel?.reject() }
@@ -70,6 +74,19 @@ struct VendorOrderDetailView: View {
                             .font(GagTypography.bodyMedium)
                             .foregroundStyle(GagColors.amber)
                     }
+                    if let reason = order.cancellationReason, !reason.isEmpty {
+                        Text("Reason: \(reason)")
+                            .font(GagTypography.bodySmall)
+                            .foregroundStyle(GagColors.error)
+                    }
+                    HStack {
+                        Text(order.paymentMethod.displayName)
+                        Text("·")
+                        Text(order.paymentStatus.rawValue.capitalized)
+                            .foregroundStyle(order.paymentStatus.isSettled ? GagColors.success : GagColors.amberDark)
+                    }
+                    .font(GagTypography.labelSmall)
+                    .foregroundStyle(GagColors.onSurfaceVariant)
                 }
                 .gagCard()
 
@@ -94,6 +111,10 @@ struct VendorOrderDetailView: View {
                         }
                     }
                     Divider()
+                    SummaryRow(label: "Subtotal", value: order.subtotal)
+                    if order.tax > 0 {
+                        SummaryRow(label: "GST", value: order.tax)
+                    }
                     SummaryRow(label: "Total", value: order.total, isTotal: true)
                 }
                 .gagCard()
@@ -116,9 +137,9 @@ struct VendorOrderDetailView: View {
                 }
 
                 if order.status == .ready {
-                    Text("Ask the student to show their pickup QR, then scan it from the Dashboard.")
-                        .font(GagTypography.bodySmall)
-                        .foregroundStyle(GagColors.onSurfaceVariant)
+                    GagButton(title: "Scan Pickup QR", style: .primary) {
+                        showScanner = true
+                    }
                 }
             }
             .padding(GagShapes.spacingL)

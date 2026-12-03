@@ -31,6 +31,7 @@ final class VendorDashboardViewModel {
 
     var activeOrders: [Order] { orders.filter { $0.status.isActive } }
     var pendingCount: Int { orders.count(where: { $0.status == .placed }) }
+    var acceptedCount: Int { orders.count(where: { $0.status == .accepted }) }
     var preparingCount: Int { orders.count(where: { $0.status == .preparing }) }
     var readyCount: Int { orders.count(where: { $0.status == .ready }) }
 
@@ -44,12 +45,18 @@ final class VendorDashboardViewModel {
         await fetch()
     }
 
-    private func fetch() async {
+    /// Background poll: never replace a loaded board with an error banner.
+    func refreshSilently() async {
+        await fetch(silent: true)
+    }
+
+    private func fetch(silent: Bool = false) async {
         do {
             state = .loaded(try await repository.getVendorOrders(status: nil))
         } catch is CancellationError {
             if case .loading = state { state = .idle }
         } catch {
+            guard !silent else { return }
             if orders.isEmpty {
                 state = .error(message: error.localizedDescription)
             } else {

@@ -6,6 +6,7 @@ struct OutletDetailView: View {
     @State private var viewModel: OutletDetailViewModel?
     @State private var quickAdd: QuickAddHelper?
     @State private var showHostelAddressSheet = false
+    @State private var selectedCategory: String? = nil
 
     var body: some View {
         Group {
@@ -65,6 +66,10 @@ struct OutletDetailView: View {
                     
                 case .loaded(let outlet, let menu):
                     outletHeader(outlet)
+                    if !outlet.isOpen {
+                        preorderClosedBanner(outlet)
+                            .padding(.horizontal, GagShapes.pagePadding)
+                    }
                     orderingModeSection
                     menuSection(menu, outletId: outlet.id)
                     ReviewsSectionView(
@@ -72,7 +77,7 @@ struct OutletDetailView: View {
                         totalReviews: outlet.totalReviews,
                         state: viewModel.reviewsState
                     )
-                    .padding(.horizontal, GagShapes.spacingL)
+                    .padding(.horizontal, GagShapes.pagePadding)
                     
                 case .error(let message):
                     GagErrorView(message: message) {
@@ -83,7 +88,7 @@ struct OutletDetailView: View {
             }
             .padding(.bottom, GagShapes.spacingXXL)
         }
-        .background(AppTheme.screenBackground)
+        .background(GagColors.background.ignoresSafeArea())
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         // Hide the floating tab bar on pushed detail (see FoodDetailView).
@@ -157,15 +162,10 @@ struct OutletDetailView: View {
                         .font(GagTypography.titleLarge)
                         .foregroundStyle(.white)
                     Spacer()
-                    if outlet.isOpen {
-                        Label("Open", systemImage: "circle.fill")
-                            .font(GagTypography.labelSmall)
-                            .foregroundStyle(GagColors.success)
-                    } else {
-                        Label("Closed", systemImage: "circle.fill")
-                            .font(GagTypography.labelSmall)
-                            .foregroundStyle(GagColors.error)
-                    }
+                    CraveStateBadge(
+                        text: outlet.isOpen ? "Open" : "Pre-order",
+                        tint: outlet.isOpen ? GagColors.success : GagColors.warning
+                    )
                 }
                 
                 Text(outlet.description)
@@ -189,7 +189,34 @@ struct OutletDetailView: View {
             .padding(GagShapes.spacingL)
         }
         .clipShape(GagShapes.cornerRadius(GagShapes.radiusXXLarge))
-        .padding(.horizontal, GagShapes.spacingL)
+        .overlay(
+            GagShapes.cornerRadius(GagShapes.radiusXXLarge)
+                .stroke(GagColors.ink, lineWidth: 1.5)
+        )
+        .padding(.horizontal, GagShapes.pagePadding)
+    }
+
+    private func preorderClosedBanner(_ outlet: Outlet) -> some View {
+        CravePanel(
+            background: GagColors.craveSun.opacity(0.28),
+            borderColor: GagColors.ink,
+            cornerRadius: GagShapes.radiusLarge,
+            padding: GagShapes.spacingM
+        ) {
+            HStack(spacing: GagShapes.spacingS) {
+                Image(systemName: "clock.badge.exclamationmark")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(GagColors.inkFixed)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("CLOSED RIGHT NOW · PRE-ORDER AHEAD")
+                        .font(GagTypography.eyebrow)
+                        .foregroundStyle(GagColors.onSurface)
+                    Text("You can still schedule a pickup slot for tomorrow or upcoming hours (\(outlet.operatingHours.openTime)–\(outlet.operatingHours.closeTime)).")
+                        .font(GagTypography.bodySmall)
+                        .foregroundStyle(GagColors.onSurfaceVariant)
+                }
+            }
+        }
     }
     
     private var headerPlaceholder: some View {
@@ -202,39 +229,87 @@ struct OutletDetailView: View {
     }
     
     private func menuSection(_ menu: [FoodItem], outletId: String) -> some View {
-        VStack(alignment: .leading, spacing: GagShapes.spacingM) {
-            Text("Menu")
-                .font(GagTypography.titleMedium)
-                .foregroundStyle(GagColors.onSurface)
-                .padding(.horizontal, GagShapes.spacingL)
+        let categories = Array(Set(menu.map(\.category).filter { !$0.isEmpty })).sorted()
+        let filteredMenu = selectedCategory == nil ? menu : menu.filter { $0.category == selectedCategory }
+        let popular = selectedCategory == nil ? filteredMenu.filter(\.isPopular) : []
+        let showPopularSplit = selectedCategory == nil && !popular.isEmpty
+
+        return VStack(alignment: .leading, spacing: GagShapes.spacingM) {
+            if !categories.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: GagShapes.spacingS) {
+                        outletCategoryChip(title: "All", isSelected: selectedCategory == nil) {
+                            selectedCategory = nil
+                        }
+                        ForEach(categories, id: \.self) { category in
+                            outletCategoryChip(title: category, isSelected: selectedCategory == category) {
+                                selectedCategory = category
+                            }
+                        }
+                    }
+                    .padding(.horizontal, GagShapes.pagePadding)
+                }
+            }
 
             if let addError = quickAdd?.errorMessage {
                 Text(addError)
                     .font(GagTypography.labelMedium)
                     .foregroundStyle(GagColors.error)
-                    .padding(.horizontal, GagShapes.spacingL)
+                    .padding(.horizontal, GagShapes.pagePadding)
             }
-            
-            if menu.isEmpty {
+
+            if filteredMenu.isEmpty {
                 GagEmptyView(
                     icon: "fork.knife",
                     title: "No items available",
-                    message: "This outlet doesn't have any items right now."
+                    message: "This outlet doesn't have any matching items right now."
                 )
-                .padding(.horizontal, GagShapes.spacingL)
+                .padding(.horizontal, GagShapes.pagePadding)
+            } else if showPopularSplit {
+                CraveHeading(eyebrow: "MOST ORDERED", title: "Popular choices")
+                    .padding(.horizontal, GagShapes.pagePadding)
+                menuCardsList(popular, outletId: outletId)
+
+                CraveHeading(eyebrow: "ALL DISHES", title: "Full menu")
+                    .padding(.horizontal, GagShapes.pagePadding)
+                    .padding(.top, GagShapes.spacingS)
+                menuCardsList(filteredMenu, outletId: outletId)
             } else {
-                LazyVStack(spacing: GagShapes.spacingM) {
-                    ForEach(menu) { item in
-                        NavigationLink {
-                            FoodDetailView(foodId: item.id, outletId: outletId)
-                        } label: {
-                            FoodItemCard(item: item, onAddToCart: { quickAdd?.quickAdd(item) })
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("foodCard")
-                        .padding(.horizontal, GagShapes.spacingL)
-                    }
+                CraveHeading(eyebrow: "MENU", title: selectedCategory ?? "Menu")
+                    .padding(.horizontal, GagShapes.pagePadding)
+                menuCardsList(filteredMenu, outletId: outletId)
+            }
+        }
+    }
+
+    private func outletCategoryChip(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(GagTypography.labelMedium)
+                .foregroundStyle(isSelected ? Color(hex: 0xFFFDF9) : GagColors.onSurface)
+                .padding(.horizontal, GagShapes.spacingM)
+                .frame(height: 34)
+                .background(isSelected ? GagColors.brandOrange : GagColors.surface)
+                .clipShape(Capsule())
+                .overlay(Capsule().stroke(GagColors.ink, lineWidth: isSelected ? 1.5 : 1))
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func menuCardsList(_ items: [FoodItem], outletId: String) -> some View {
+        LazyVStack(spacing: GagShapes.spacingM) {
+            ForEach(items) { item in
+                NavigationLink {
+                    FoodDetailView(foodId: item.id, outletId: outletId)
+                } label: {
+                    FoodItemCard(item: item, onAddToCart: { quickAdd?.quickAdd(item) })
                 }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("foodCard")
+                .padding(.horizontal, GagShapes.pagePadding)
             }
         }
     }

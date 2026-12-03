@@ -18,8 +18,12 @@ struct DeliveryModeSelector: View {
             }
         }
         .padding(4)
-        .background(GagColors.craveSurfaceVariant)
+        .background(GagColors.surfaceVariant)
         .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
+        .overlay(
+            GagShapes.cornerRadius(GagShapes.radiusLarge)
+                .stroke(GagColors.ink, lineWidth: 1.5)
+        )
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Order type")
     }
@@ -37,9 +41,9 @@ struct DeliveryModeSelector: View {
                     .font(GagTypography.labelLarge)
                     .fontWeight(isSelected ? .bold : .medium)
             }
-            .foregroundStyle(isSelected ? GagColors.craveBackground : GagColors.craveMuted)
+            .foregroundStyle(isSelected ? GagColors.surface : GagColors.onSurface)
             .frame(maxWidth: .infinity, minHeight: 44)
-            .background(isSelected ? GagColors.craveInk : Color.clear)
+            .background(isSelected ? GagColors.ink : Color.clear)
             .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
             .contentShape(Rectangle())
         }
@@ -97,8 +101,12 @@ struct HostelAddressBanner: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(GagColors.craveSurfaceVariant)
-        .clipShape(GagShapes.cornerRadius(10))
+        .background(GagColors.surface)
+        .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
+        .overlay(
+            GagShapes.cornerRadius(GagShapes.radiusMedium)
+                .stroke(GagColors.ink, lineWidth: 1.5)
+        )
         .accessibilityIdentifier("hostelAddressBanner")
     }
 }
@@ -137,10 +145,10 @@ struct HostelAddressSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: GagShapes.spacingL) {
-                    Text("SRM KTR Campus")
-                        .font(GagTypography.labelMedium)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(GagColors.cravePrimary)
+                    Text("SRM KTR CAMPUS")
+                        .font(GagTypography.eyebrow)
+                        .tracking(1.2)
+                        .foregroundStyle(GagColors.brandOrange)
 
                     GagTextField(
                         title: "Hostel Name",

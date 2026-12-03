@@ -20,8 +20,9 @@ struct GagTextField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: GagShapes.spacingXS) {
-            Text(title)
-                .font(GagTypography.labelMedium)
+            Text(title.uppercased())
+                .font(GagTypography.eyebrow)
+                .tracking(1.0)
                 .foregroundStyle(GagColors.onSurfaceVariant)
 
             Group {
@@ -41,11 +42,11 @@ struct GagTextField: View {
             .modifier(AccessibilityIdentifierModifier(id: accessibilityIdentifier))
             .padding(.horizontal, GagShapes.spacingL)
             .frame(height: 48)
-            .background(GagColors.surfaceVariant)
+            .background(GagColors.surface)
             .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
             .overlay(
                 GagShapes.cornerRadius(GagShapes.radiusMedium)
-                    .stroke(errorMessage == nil ? GagColors.outlineVariant : GagColors.error, lineWidth: 1)
+                    .stroke(errorMessage == nil ? GagColors.ink : GagColors.error, lineWidth: 1.5)
             )
 
             if let errorMessage {

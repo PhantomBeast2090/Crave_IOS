@@ -35,17 +35,44 @@ struct VendorReviewsView: View {
                             .foregroundStyle(replyText.count > 1000 ? GagColors.error : GagColors.onSurfaceVariant)
                     }
                     Section {
-                        Button(target.food == nil && target.outlet == nil ? "Save" : "Post Reply") {
-                            Task {
-                                if let food = target.food {
-                                    await viewModel?.submitFoodReply(food, text: replyText)
-                                } else if let outlet = target.outlet {
-                                    await viewModel?.submitOutletReply(outlet, text: replyText)
+                        if let actionError = viewModel?.actionError {
+                            Text(actionError)
+                                .font(GagTypography.labelMedium)
+                                .foregroundStyle(GagColors.error)
+                        }
+                        if viewModel?.busyReviewId == target.id {
+                            HStack {
+                                ProgressView().tint(GagColors.brandOrange)
+                                Text("Saving reply…")
+                                    .font(GagTypography.bodySmall)
+                                    .foregroundStyle(GagColors.onSurfaceVariant)
+                            }
+                        } else {
+                            Button((target.food?.vendorReply != nil || target.outlet?.vendorReply != nil) ? "Save Reply" : "Post Reply") {
+                                Task {
+                                    if let food = target.food {
+                                        await viewModel?.submitFoodReply(food, text: replyText)
+                                    } else if let outlet = target.outlet {
+                                        await viewModel?.submitOutletReply(outlet, text: replyText)
+                                    }
+                                    if viewModel?.actionError == nil { replyReview = nil }
                                 }
-                                if viewModel?.actionError == nil { replyReview = nil }
+                            }
+                            .disabled(replyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || replyText.count > 1000)
+
+                            if target.food?.vendorReply != nil || target.outlet?.vendorReply != nil {
+                                Button("Delete Reply", role: .destructive) {
+                                    Task {
+                                        if let food = target.food {
+                                            await viewModel?.deleteFoodReply(food)
+                                        } else if let outlet = target.outlet {
+                                            await viewModel?.deleteOutletReply(outlet)
+                                        }
+                                        if viewModel?.actionError == nil { replyReview = nil }
+                                    }
+                                }
                             }
                         }
-                        .disabled(replyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || replyText.count > 1000)
                     }
                 }
                 .navigationTitle(target.title)

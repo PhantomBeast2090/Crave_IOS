@@ -5,7 +5,7 @@ import UIKit
 struct HelpView: View {
     private static let faqs: [(question: String, answer: String)] = [
         ("How do I place an order?",
-         "Browse the menu, add items to your cart, select a pickup slot, and complete the payment through Razorpay or Pay at Counter."),
+         "Browse the menu, add items to your cart, select a pickup slot, and complete the payment securely online through Razorpay."),
         ("How do pickup slots work?",
          "To manage demand, you must select a specific time slot to pick up your food. Slots have limited capacity. Please arrive during your selected time window."),
         ("How do I cancel an order?",
@@ -22,6 +22,12 @@ struct HelpView: View {
     var body: some View {
         List {
             Section("Contact Us") {
+                NavigationLink {
+                    MyTicketsView()
+                } label: {
+                    Label("Support Tickets", systemImage: "lifepreserver")
+                        .foregroundStyle(GagColors.onSurface)
+                }
                 Button {
                     emailSupport()
                 } label: {

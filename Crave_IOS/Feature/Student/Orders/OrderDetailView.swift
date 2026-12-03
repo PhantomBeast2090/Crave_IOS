@@ -20,11 +20,16 @@ struct OrderDetailView: View {
                 GagLoadingView(message: "Loading order…")
             }
         }
-        .background(AppTheme.screenBackground)
+        .background(GagColors.background.ignoresSafeArea())
         .navigationTitle("Order Details")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .task { await setupViewModel() }
+        .task {
+            for await status in appState.repository.orders.observeOrderStatus(orderId: orderId) {
+                viewModel?.applyStatus(status)
+            }
+        }
         .navigationDestination(isPresented: $showTracking) {
             OrderTrackingView(orderId: orderId)
         }
@@ -341,5 +346,25 @@ struct OrderDetailView: View {
                 action: { showCancelConfirm = true }
             )
         }
+        NavigationLink {
+            ReportProblemView(orderId: order.id, outletId: order.outletId)
+        } label: {
+            HStack {
+                Image(systemName: "exclamationmark.bubble")
+                Text("Report a Problem")
+                    .font(GagTypography.labelLarge)
+            }
+            .foregroundStyle(GagColors.onSurface)
+            .frame(maxWidth: .infinity)
+            .frame(height: 48)
+            .background(GagColors.surface)
+            .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
+            .overlay(
+                GagShapes.cornerRadius(GagShapes.radiusLarge)
+                    .stroke(GagColors.ink, lineWidth: 1.5)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("reportProblemButton")
     }
 }

@@ -35,39 +35,80 @@ struct VendorOrdersView: View {
                 Task { await viewModel.refresh() }
             }
             .padding(.horizontal, GagShapes.spacingL)
-        case .loaded(let orders):
-            if orders.isEmpty {
-                GagEmptyView(icon: "shippingbox", title: "No orders found", message: "")
-                    .padding(.top, 120)
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: GagShapes.spacingM) {
-                        ForEach(orders) { order in
-                            NavigationLink {
-                                VendorOrderDetailView(orderId: order.id)
+        case .loaded:
+            VStack(spacing: 0) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: GagShapes.spacingS) {
+                        ForEach(VendorOrdersViewModel.StatusFilter.allCases) { option in
+                            let selected = viewModel.filter == option
+                            Button {
+                                viewModel.filter = option
                             } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(order.orderNumber)
-                                            .font(GagTypography.titleSmall)
-                                            .foregroundStyle(GagColors.onSurface)
-                                        Text("\(order.items.reduce(0) { $0 + $1.quantity }) item(s) · \(Formatters.price(order.total))")
-                                            .font(GagTypography.bodySmall)
-                                            .foregroundStyle(GagColors.onSurfaceVariant)
-                                    }
-                                    Spacer()
-                                    OrderStatusBadge(status: order.status)
-                                }
-                                .padding(GagShapes.spacingM)
-                                .background(GagColors.surface)
-                                .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
+                                Text(option.rawValue)
+                                    .font(GagTypography.labelMedium)
+                                    .foregroundStyle(selected ? Color(hex: 0xFFFDF9) : GagColors.onSurface)
+                                    .padding(.horizontal, GagShapes.spacingM)
+                                    .frame(height: 34)
+                                    .background(selected ? GagColors.brandOrange : GagColors.surface)
+                                    .clipShape(Capsule())
+                                    .overlay(Capsule().stroke(GagColors.ink, lineWidth: selected ? 1.5 : 1))
+                                    .frame(minHeight: 44)
                             }
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(GagShapes.spacingL)
+                    .padding(.horizontal, GagShapes.pagePadding)
+                    .padding(.vertical, GagShapes.spacingS)
                 }
-                .refreshable { await viewModel.refresh() }
+
+                if viewModel.filteredOrders.isEmpty {
+                    GagEmptyView(icon: "shippingbox", title: "No orders found", message: "")
+                        .padding(.top, 100)
+                    Spacer()
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: GagShapes.spacingM) {
+                            if let refreshError = viewModel.refreshError {
+                                Text(refreshError)
+                                    .font(GagTypography.labelMedium)
+                                    .foregroundStyle(GagColors.error)
+                            }
+                            ForEach(viewModel.filteredOrders) { order in
+                                NavigationLink {
+                                    VendorOrderDetailView(orderId: order.id)
+                                } label: {
+                                    CravePanel(borderColor: GagColors.ink, padding: GagShapes.spacingM) {
+                                        HStack {
+                                            VStack(alignment: .leading, spacing: 4) {
+                                                Text(order.orderNumber)
+                                                    .font(GagTypography.mono)
+                                                    .foregroundStyle(GagColors.onSurface)
+                                                Text("\(order.items.reduce(0) { $0 + $1.quantity }) item(s) · \(Formatters.price(order.total))")
+                                                    .font(GagTypography.bodySmall)
+                                                    .foregroundStyle(GagColors.onSurfaceVariant)
+                                                HStack(spacing: 8) {
+                                                    if let slot = order.pickupSlot {
+                                                        Text(slot.displayTime)
+                                                    }
+                                                    Text(order.paymentStatus.rawValue.capitalized)
+                                                        .foregroundStyle(order.paymentStatus.isSettled ? GagColors.success : GagColors.amberDark)
+                                                }
+                                                .font(GagTypography.labelSmall)
+                                                .foregroundStyle(GagColors.onSurfaceDim)
+                                            }
+                                            Spacer()
+                                            OrderStatusBadge(status: order.status)
+                                        }
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, GagShapes.pagePadding)
+                        .padding(.vertical, GagShapes.spacingM)
+                    }
+                    .refreshable { await viewModel.refresh() }
+                }
             }
         }
     }

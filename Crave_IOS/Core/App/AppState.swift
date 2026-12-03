@@ -50,6 +50,9 @@ final class AppState {
     /// on sign-out, matching Android.
     let orderingModeStore: OrderingModeStore
 
+    /// Pending deep link opened from `gag://orders/{id}` or `gag://tickets/{id}`.
+    private(set) var pendingDeepLink: DeepLinkRoute?
+
     private let auth: any AuthService
 
     init(auth: (any AuthService)? = nil) {
@@ -162,8 +165,21 @@ final class AppState {
         try? await repository.cart.clearLocal()
         await repository.orders.clearLocalCache()
         try? await auth.signOut()
+        pendingDeepLink = nil
         currentUser = nil
         phase = .login(.student)
+    }
+
+    // MARK: - Deep links
+
+    func handleDeepLink(_ url: URL) {
+        guard let route = DeepLinkRoute.parse(url) else { return }
+        pendingDeepLink = route
+    }
+
+    func consumeDeepLink() -> DeepLinkRoute? {
+        defer { pendingDeepLink = nil }
+        return pendingDeepLink
     }
 
     /// Warm the outlet cache after onboarding-gated launch (fire-and-forget;
@@ -201,6 +217,19 @@ final class AppState {
 
     func fetchProfile() async throws -> User {
         try await auth.fetchProfile()
+    }
+
+    /// Re-fetches the authoritative `profiles.role` from the backend and transitions
+    /// `.main` phase if an admin has promoted/changed the user's role (e.g., `PENDING_VENDOR` -> `VENDOR`).
+    @discardableResult
+    func refreshUserRole() async throws -> UserRole {
+        let profile = try await auth.fetchProfile()
+        let previousEmail = currentUser?.email ?? profile.email
+        currentUser = AuthUser(id: profile.id, email: previousEmail, role: profile.role)
+        if case .main = phase {
+            phase = .main(profile.role)
+        }
+        return profile.role
     }
 
     func updateProfile(name: String, phone: String?, registrationNumber: String?) async throws -> User {

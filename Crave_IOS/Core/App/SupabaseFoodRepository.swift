@@ -71,7 +71,9 @@ final class SupabaseFoodRepository: FoodRepository, Sendable {
         }
         
         let favIds = try await getFavoriteIds()
-        return dto.toDomain(favoriteIds: favIds)
+        let domain = dto.toDomain(favoriteIds: favIds)
+        try? await localCache.saveFoodItems([domain])
+        return domain
     }
     
     func getMenuByOutlet(_ outletId: String) async throws -> [FoodItem] {
@@ -262,15 +264,22 @@ final class SupabaseFoodRepository: FoodRepository, Sendable {
     }
     
     func toggleFavorite(foodItemId: String) async throws -> Bool {
-        let current = try await localCache.isFavorite(foodItemId)
+        let userId = auth.currentSession?.user.id.uuidString
+        let current: Bool
+        if userId != nil {
+            let favIds = try await getFavoriteIds()
+            current = favIds.contains(foodItemId)
+        } else {
+            current = try await localCache.isFavorite(foodItemId)
+        }
         let newStatus = !current
 
-        try await localCache.updateFavorite(foodItemId, isFavorite: newStatus)
+        try? await localCache.updateFavorite(foodItemId, isFavorite: newStatus)
 
         // Sync to Supabase favorites table. On failure the local flip is
         // reverted so the cache never diverges from the server.
         do {
-            if let userId = auth.currentSession?.user.id.uuidString {
+            if let userId {
                 if newStatus {
                     try await client
                         .from("favorites")

@@ -22,6 +22,10 @@ final class VendorOutletSettingsViewModel {
     init(repository: VendorCatalogRepository) { self.repository = repository }
     var allDays: [String] { days }
 
+    var selectedOutlet: VendorOutlet? {
+        outlets.first { $0.id == selectedOutletId }
+    }
+
     func load() async {
         do {
             outlets = try await repository.getMyOutlets()
@@ -39,22 +43,24 @@ final class VendorOutletSettingsViewModel {
         guard let outlet = outlets.first(where: { $0.id == id }) else { return }
         selectedOutletId = id
         isOpen = outlet.isOpen
-        // The list contract intentionally stays small; these fields retain
-        // safe defaults until the full outlet DTO is requested.
-        description = ""
-        phone = ""
-        daysOpen = Set(days)
+        // Prefill from the server row. Blanking these fields would overwrite
+        // the outlet's description, phone and hours on the next save.
+        description = outlet.description
+        phone = outlet.phone
+        openTime = outlet.openTime
+        closeTime = outlet.closeTime
+        daysOpen = Set(outlet.daysOpen)
     }
 
     func save() async {
         guard !isSaving else { return }
         guard !selectedOutletId.isEmpty else { return }
-        guard let open = minutes(openTime), let close = minutes(closeTime), close > open else {
-            message = "Closing time must be after opening time."
+        if let error = VendorRules.validateHours(open: openTime, close: closeTime) {
+            message = error
             return
         }
-        guard phone.isEmpty || phone.allSatisfy({ $0.isNumber || "+ ()-".contains($0) }) else {
-            message = "Enter a valid phone number or leave it empty."
+        if let error = VendorRules.validatePhone(phone) {
+            message = error
             return
         }
         isSaving = true
@@ -70,13 +76,12 @@ final class VendorOutletSettingsViewModel {
                 daysOpen: days.filter { daysOpen.contains($0) }
             )
             message = "Outlet saved."
+            // Keep the form as typed; refresh the list so a later switch uses
+            // the server's values.
+            if let refreshed = try? await repository.getMyOutlets() {
+                outlets = refreshed
+            }
         } catch { message = error.localizedDescription }
-    }
-
-    private func minutes(_ value: String) -> Int? {
-        let parts = value.split(separator: ":")
-        guard parts.count == 2, let h = Int(parts[0]), let m = Int(parts[1]), (0...23).contains(h), (0...59).contains(m) else { return nil }
-        return h * 60 + m
     }
 }
 
@@ -103,21 +108,70 @@ struct VendorOutletSettingsView: View {
                         }
                         .onChange(of: viewModel.selectedOutletId) { _, id in viewModel.select(id) }
                     }
+                    if let outlet = viewModel.selectedOutlet, !outlet.isActive {
+                        Section {
+                            Label(
+                                "This outlet is inactive. Contact management to reactivate it.",
+                                systemImage: "exclamationmark.triangle.fill"
+                            )
+                            .font(GagTypography.bodySmall)
+                            .foregroundStyle(GagColors.error)
+                        }
+                    }
                     Section("Outlet") {
                         Toggle("Open for orders", isOn: $viewModel.isOpen)
-                        TextField("Description", text: $viewModel.description, axis: .vertical)
+                        Text("Your own open/closed switch. Separate from management suspension.")
+                            .font(.caption)
+                            .foregroundStyle(GagColors.onSurfaceVariant)
+                        TextField("Description", text: Binding(
+                            get: { viewModel.description },
+                            set: { viewModel.description = String($0.prefix(300)) }
+                        ), axis: .vertical)
                             .lineLimit(2...4)
-                        TextField("Phone", text: $viewModel.phone)
+                        TextField("Phone", text: Binding(
+                            get: { viewModel.phone },
+                            set: { viewModel.phone = String($0.prefix(20)) }
+                        ))
                             .keyboardType(.phonePad)
+                        if let error = phoneError {
+                            Text(error)
+                                .font(.caption)
+                                .foregroundStyle(GagColors.error)
+                        }
                     }
                     Section("Hours") {
-                        TextField("Opens (HH:mm)", text: $viewModel.openTime)
-                        TextField("Closes (HH:mm)", text: $viewModel.closeTime)
-                        ForEach(viewModel.allDays, id: \.self) { day in
-                            Toggle(day, isOn: Binding(
-                                get: { viewModel.daysOpen.contains(day) },
-                                set: { if $0 { viewModel.daysOpen.insert(day) } else { viewModel.daysOpen.remove(day) } }
-                            ))
+                        TextField("Opens (HH:mm)", text: Binding(
+                            get: { viewModel.openTime },
+                            set: { viewModel.openTime = String($0.prefix(5)) }
+                        ))
+                        TextField("Closes (HH:mm)", text: Binding(
+                            get: { viewModel.closeTime },
+                            set: { viewModel.closeTime = String($0.prefix(5)) }
+                        ))
+                        if let error = hoursError {
+                            Text(error)
+                                .font(.caption)
+                                .foregroundStyle(GagColors.error)
+                        }
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 54), spacing: 6)], alignment: .leading, spacing: 6) {
+                            ForEach(viewModel.allDays, id: \.self) { day in
+                                Button {
+                                    if viewModel.daysOpen.contains(day) {
+                                        viewModel.daysOpen.remove(day)
+                                    } else {
+                                        viewModel.daysOpen.insert(day)
+                                    }
+                                } label: {
+                                    Text(day)
+                                        .font(GagTypography.labelMedium)
+                                        .foregroundStyle(viewModel.daysOpen.contains(day) ? GagColors.onBrandOrangeContainer : GagColors.onSurface)
+                                        .frame(maxWidth: .infinity, minHeight: 34)
+                                        .background(viewModel.daysOpen.contains(day) ? GagColors.brandOrangeContainer : GagColors.surfaceVariant)
+                                        .clipShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(viewModel.daysOpen.contains(day) ? .isSelected : [])
+                            }
                         }
                     }
                     if let message = viewModel.message {
@@ -127,7 +181,7 @@ struct VendorOutletSettingsView: View {
                     Button(viewModel.isSaving ? "Saving…" : "Save outlet") {
                         Task { await viewModel.save() }
                     }
-                    .disabled(viewModel.isSaving)
+                    .disabled(viewModel.isSaving || hoursError != nil || phoneError != nil)
                     Section("Pickup slots") {
                         NavigationLink {
                             VendorPickupSlotsView(repository: repository)
@@ -141,10 +195,17 @@ struct VendorOutletSettingsView: View {
         }
         .navigationTitle("Outlet Settings")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Done") { dismiss() } } }
         .task {
             if case .loading = viewModel.state { await viewModel.load() }
         }
+    }
+
+    private var hoursError: String? {
+        VendorRules.validateHours(open: viewModel.openTime, close: viewModel.closeTime)
+    }
+
+    private var phoneError: String? {
+        VendorRules.validatePhone(viewModel.phone)
     }
 }
 
@@ -154,6 +215,12 @@ struct VendorProfileView: View {
     @State private var name = ""
     @State private var phone = ""
     @State private var message: String?
+    @State private var isSuccess = false
+    @State private var showSignOutConfirmation = false
+
+    private var phoneError: String? {
+        VendorRules.validatePhone(phone)
+    }
 
     var body: some View {
         Group {
@@ -170,16 +237,41 @@ struct VendorProfileView: View {
                         TextField("Name", text: $name)
                         TextField("Phone", text: $phone)
                             .keyboardType(.phonePad)
-                    }
-                    if let message { Text(message).foregroundStyle(GagColors.error) }
-                    Button(viewModel.isSaving ? "Saving…" : "Save") {
-                        Task {
-                            let ok = await viewModel.save(name: name.trimmingCharacters(in: .whitespacesAndNewlines), phone: phone.isEmpty ? nil : phone, registrationNumber: user.registrationNumber)
-                            message = ok ? nil : viewModel.saveError
+                        if let phoneError {
+                            Text(phoneError)
+                                .font(.caption)
+                                .foregroundStyle(GagColors.error)
                         }
                     }
-                    .disabled(viewModel.isSaving || name.trimmingCharacters(in: .whitespacesAndNewlines).count < 2)
-                    Button("Sign Out", role: .destructive) { Task { await appState.signOut() } }
+                    if let message {
+                        Text(message)
+                            .foregroundStyle(isSuccess ? GagColors.success : GagColors.error)
+                    }
+                    Button(viewModel.isSaving ? "Saving…" : "Save") {
+                        Task {
+                            let ok = await viewModel.save(
+                                name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+                                phone: phone.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                    ? nil
+                                    : phone.trimmingCharacters(in: .whitespacesAndNewlines),
+                                registrationNumber: user.registrationNumber
+                            )
+                            isSuccess = ok
+                            message = ok ? "Profile saved." : viewModel.saveError
+                        }
+                    }
+                    .disabled(
+                        viewModel.isSaving
+                            || name.trimmingCharacters(in: .whitespacesAndNewlines).count < 2
+                            || phoneError != nil
+                    )
+                    Button("Sign Out", role: .destructive) { showSignOutConfirmation = true }
+                }
+                .confirmationDialog("Sign out of Crave?", isPresented: $showSignOutConfirmation, titleVisibility: .visible) {
+                    Button("Sign Out", role: .destructive) {
+                        Task { await appState.signOut() }
+                    }
+                    Button("Cancel", role: .cancel) {}
                 }
             } else if let viewModel {
                 switch viewModel.state {
@@ -280,8 +372,25 @@ final class VendorPickupSlotsViewModel {
     }
 
     func save() async {
-        guard !isBusy, let capacity = Int(capacityText), (1...500).contains(capacity) else {
-            message = "Capacity must be between 1 and 500."
+        guard !isBusy else { return }
+        let trimmedCapacity = capacityText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let capacity = Int(trimmedCapacity) else {
+            message = "Capacity must be between 1 and \(VendorRules.maxSlotCapacity)."
+            return
+        }
+        if let editingSlot {
+            if let error = VendorRules.validateCapacityChange(editingSlot, newCapacity: capacity) {
+                message = error
+                return
+            }
+        } else if let error = VendorRules.validateNewSlot(
+            date: dateString,
+            startTime: startTime,
+            endTime: endTime,
+            capacity: capacity,
+            existing: slots
+        ) {
+            message = error
             return
         }
         isBusy = true
@@ -290,14 +399,10 @@ final class VendorPickupSlotsViewModel {
             if let editingSlot {
                 try await repository.updateSlotCapacity(editingSlot, capacity: capacity)
             } else {
-                guard startTime < endTime else {
-                    message = "End time must be after start time."
-                    return
-                }
                 try await repository.createSlot(outletId: selectedOutletId, date: dateString, startTime: startTime, endTime: endTime, capacity: capacity)
             }
             showingEditor = false
-            message = editingSlot == nil ? "Slot added." : "Capacity updated."
+            message = editingSlot == nil ? "Slot added" : "Capacity updated"
             try await loadSlots()
         } catch {
             message = error.localizedDescription
@@ -307,11 +412,15 @@ final class VendorPickupSlotsViewModel {
 
     func delete(_ slot: VendorPickupSlot) async {
         guard !isBusy else { return }
+        if let error = VendorRules.canDeleteSlot(slot) {
+            message = error
+            return
+        }
         isBusy = true
         defer { isBusy = false }
         do {
             try await repository.deleteSlot(slot)
-            message = "Slot removed."
+            message = "Slot removed"
             try await loadSlots()
         } catch { message = error.localizedDescription }
     }
@@ -320,6 +429,7 @@ final class VendorPickupSlotsViewModel {
 struct VendorPickupSlotsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var viewModel: VendorPickupSlotsViewModel
+    @State private var slotToDelete: VendorPickupSlot?
 
     init(repository: VendorCatalogRepository) {
         _viewModel = State(initialValue: VendorPickupSlotsViewModel(repository: repository))
@@ -354,7 +464,7 @@ struct VendorPickupSlotsView: View {
                             Button("Capacity") { viewModel.edit(slot) }
                                 .disabled(slot.isPast || viewModel.isBusy)
                             Button(role: .destructive) {
-                                Task { await viewModel.delete(slot) }
+                                slotToDelete = slot
                             } label: { Image(systemName: "trash") }
                             .disabled(slot.isPast || slot.bookedCount > 0 || viewModel.isBusy)
                         }
@@ -370,8 +480,23 @@ struct VendorPickupSlotsView: View {
         .navigationTitle("Pickup Slots")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) { Button("Done") { dismiss() } }
             ToolbarItem(placement: .topBarTrailing) { Button("Add", systemImage: "plus") { viewModel.newSlot() } }
+        }
+        .confirmationDialog(
+            "Delete this pickup slot?",
+            isPresented: Binding(
+                get: { slotToDelete != nil },
+                set: { if !$0 { slotToDelete = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Delete Slot", role: .destructive) {
+                if let slot = slotToDelete {
+                    slotToDelete = nil
+                    Task { await viewModel.delete(slot) }
+                }
+            }
+            Button("Cancel", role: .cancel) { slotToDelete = nil }
         }
         .task {
             if case .loading = viewModel.state { await viewModel.load() }

@@ -72,17 +72,24 @@ struct CartView: View {
                         Divider()
                         SummaryRow(label: "Total", value: viewModel.total, isTotal: true)
                         Text("Estimated prep time ~\(cart.estimatedPrepMinutes) minutes")
-                            .font(GagTypography.labelSmall)
-                            .foregroundStyle(GagColors.amber)
+                            .font(GagTypography.mono)
+                            .foregroundStyle(GagColors.amberDark)
                     }
-                    .padding(.vertical, GagShapes.spacingM)
+                    .padding(GagShapes.spacingL)
+                    .background(GagColors.surface)
+                    .clipShape(GagShapes.cornerRadius(GagShapes.radiusXLarge))
+                    .overlay(
+                        GagShapes.cornerRadius(GagShapes.radiusXLarge)
+                            .stroke(GagColors.ink, lineWidth: 1.5)
+                    )
+                    .padding(.vertical, GagShapes.spacingS)
                 }
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .background(AppTheme.screenBackground)
+            .background(GagColors.background.ignoresSafeArea())
             .refreshable {
                 await viewModel.sync()
             }
@@ -134,6 +141,11 @@ struct CartView: View {
         }
         .padding(GagShapes.spacingL)
         .background(GagColors.surface)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(GagColors.ink)
+                .frame(height: 1.5)
+        }
     }
 }
 
@@ -159,6 +171,10 @@ struct CartItemRow: View {
             }
             .frame(width: 60, height: 60)
             .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
+            .overlay(
+                GagShapes.cornerRadius(GagShapes.radiusMedium)
+                    .stroke(GagColors.ink, lineWidth: 1)
+            )
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
@@ -194,6 +210,8 @@ struct CartItemRow: View {
                     Image(systemName: "trash")
                         .font(.system(size: 15))
                         .foregroundStyle(GagColors.error)
+                        .frame(minWidth: 44, minHeight: 36)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Remove \(item.foodName) from cart")
@@ -203,8 +221,14 @@ struct CartItemRow: View {
                 }
             }
         }
-        .padding(.vertical, GagShapes.spacingS)
-        .listRowBackground(GagColors.surface)
+        .padding(GagShapes.spacingM)
+        .background(GagColors.surface)
+        .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
+        .overlay(
+            GagShapes.cornerRadius(GagShapes.radiusLarge)
+                .stroke(GagColors.ink, lineWidth: 1.5)
+        )
+        .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
     }
 

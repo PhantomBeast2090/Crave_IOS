@@ -16,7 +16,7 @@ struct OrderTrackingView: View {
                 GagLoadingView(message: "Loading tracking…")
             }
         }
-        .background(AppTheme.screenBackground)
+        .background(GagColors.background.ignoresSafeArea())
         .navigationTitle("Order Tracking")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
@@ -97,18 +97,38 @@ struct OrderTrackingView: View {
     }
 
     private func statusHero(_ status: OrderStatus) -> some View {
-        VStack(spacing: GagShapes.spacingS) {
-            Image(systemName: status == .ready ? "checkmark.circle.fill" : "clock.fill")
-                .font(.system(size: 60))
-                .foregroundStyle(status == .ready ? GagColors.success : GagColors.brandOrange)
-            Text(status == .ready ? "Your order is ready! 🎉" : "Preparing your order…")
+        let hero = Self.heroCopy(for: status)
+        return VStack(spacing: GagShapes.spacingS) {
+            CraveBlob(systemImage: hero.icon, tint: hero.tint, size: 72)
+            Text(hero.title)
                 .font(GagTypography.titleMedium)
                 .foregroundStyle(GagColors.onSurface)
-            Text(status.displayName)
-                .font(GagTypography.bodyMedium)
-                .foregroundStyle(GagColors.onSurfaceVariant)
+            OrderStatusBadge(status: status)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, GagShapes.spacingM)
+    }
+
+    static func heroCopy(for status: OrderStatus) -> (icon: String, title: String, tint: Color) {
+        switch status {
+        case .created, .placed:
+            return ("clock.fill", "Order placed — waiting for outlet", GagColors.craveLavender)
+        case .accepted:
+            return ("hand.thumbsup.fill", "Accepted! Kitchen will start soon", GagColors.craveAqua)
+        case .preparing:
+            return ("flame.fill", "Preparing your order…", GagColors.craveSun)
+        case .ready:
+            return ("checkmark", "Your order is ready! 🎉", GagColors.craveChartreuse)
+        case .pickedUp:
+            return ("bag.fill", "Order picked up", GagColors.successContainer)
+        case .cancelled:
+            return ("xmark", "Order cancelled", GagColors.craveRedSoft)
+        case .rejected:
+            return ("xmark.octagon.fill", "Order rejected by outlet", GagColors.craveRedSoft)
+        case .expired:
+            return ("hourglass", "Order expired", GagColors.surfaceVariant)
+        case .refunded:
+            return ("arrow.uturn.left", "Order refunded", GagColors.craveAqua)
+        }
     }
 }

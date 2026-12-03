@@ -55,10 +55,10 @@ struct RegisterView: View {
 
                     footer
                 }
-                .padding(.horizontal, GagShapes.spacingXL)
+                .padding(.horizontal, GagShapes.pagePadding)
                 .padding(.bottom, GagShapes.spacingXL)
             }
-            .background(GagColors.background)
+            .background(GagColors.background.ignoresSafeArea())
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Create Account")
             .navigationBarTitleDisplayMode(.inline)
@@ -84,8 +84,12 @@ struct RegisterView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
+            Text("CAMPUS ACCOUNT · SRMIST")
+                .font(GagTypography.eyebrow)
+                .tracking(1.2)
+                .foregroundStyle(GagColors.onSurfaceVariant)
             Text("Join Crave at SRM KTR")
-                .font(GagTypography.titleLarge)
+                .font(GagTypography.displaySmall)
                 .foregroundStyle(GagColors.onBackground)
             Text("Create your account to get started")
                 .font(GagTypography.bodyMedium)
@@ -151,15 +155,22 @@ struct RegisterView: View {
             }
             .padding(GagShapes.spacingL)
             .frame(maxWidth: .infinity, minHeight: 108, alignment: .topLeading)
-            .background(isSelected ? GagColors.brandOrangeContainer : GagColors.surfaceVariant)
+            .background(isSelected ? GagColors.brandOrangeContainer : GagColors.surface)
             .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
             .overlay(
                 GagShapes.cornerRadius(GagShapes.radiusLarge)
                     .stroke(
-                        isSelected ? GagColors.brandOrange : GagColors.outlineVariant,
+                        isSelected ? GagColors.ink : GagColors.outline,
                         lineWidth: isSelected ? 2 : 1
                     )
             )
+            .background {
+                if isSelected {
+                    GagShapes.cornerRadius(GagShapes.radiusLarge)
+                        .fill(GagColors.inkFixed.opacity(0.9))
+                        .offset(x: 3, y: 4)
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -183,8 +194,12 @@ struct RegisterView: View {
         }
         .padding(GagShapes.spacingM)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(GagColors.brandOrangeContainer)
+        .background(GagColors.craveSun.opacity(0.32))
         .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
+        .overlay(
+            GagShapes.cornerRadius(GagShapes.radiusMedium)
+                .stroke(GagColors.ink, lineWidth: 1.5)
+        )
         .accessibilityElement(children: .combine)
     }
 

@@ -11,90 +11,124 @@ struct PendingVendorView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @State private var isRefreshing = false
     @State private var isLoggingOut = false
     @State private var isPulsing = false
+    @State private var statusFeedback: String?
 
     var body: some View {
-        VStack(spacing: GagShapes.spacingL) {
-            ZStack {
-                Circle()
-                    .fill(GagColors.brandOrangeContainer)
-                    .frame(width: 96, height: 96)
-
-                Image(systemName: "hourglass")
-                    .font(.system(size: 44, weight: .semibold))
-                    .foregroundStyle(GagColors.brandOrange)
-                    .accessibilityHidden(true)
-            }
-            .scaleEffect(isPulsing ? 1.08 : 1)
-            .animation(
-                reduceMotion
-                    ? nil
-                    : .easeInOut(duration: 1.2).repeatForever(autoreverses: true),
-                value: isPulsing
-            )
-            .onAppear {
-                guard !reduceMotion else { return }
-                isPulsing = true
-            }
-
-            Text("Application Under Review")
-                .font(GagTypography.titleLarge)
-                .foregroundStyle(GagColors.onBackground)
-                .multilineTextAlignment(.center)
-
-            Text("Your vendor account is pending approval.")
-                .font(GagTypography.bodyLarge)
-                .foregroundStyle(GagColors.onSurfaceVariant)
-                .multilineTextAlignment(.center)
-
-            Text(
-                "Our team will review your application and grant access once approved. "
-                    + "You'll be able to manage your outlets, menus, and orders after approval."
-            )
-            .font(GagTypography.bodyMedium)
-            .foregroundStyle(GagColors.onSurfaceVariant)
-            .multilineTextAlignment(.center)
-            .padding(GagShapes.spacingL)
-            .frame(maxWidth: .infinity)
-            .background(GagColors.surfaceVariant)
-            .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
-
-            Button {
-                guard !isLoggingOut else { return }
-                isLoggingOut = true
-                Task {
-                    await appState.signOut()
-                    isLoggingOut = false
+        ScrollView {
+            VStack(spacing: GagShapes.spacingXL) {
+                HStack {
+                    CraveBrandMark(scale: 0.95)
+                    Spacer()
+                    CraveSticker(text: "PENDING APPROVAL", tint: GagColors.craveSun)
                 }
-            } label: {
-                HStack(spacing: GagShapes.spacingS) {
-                    if isLoggingOut {
-                        ProgressView()
-                    } else {
-                        Image(systemName: "rectangle.portrait.and.arrow.right")
-                            .font(.system(size: 16, weight: .semibold))
+                .padding(.top, GagShapes.spacingL)
+
+                CraveBrutalCard(padding: GagShapes.spacingXL) {
+                    VStack(spacing: GagShapes.spacingL) {
+                        CraveBlob(systemImage: "hourglass", tint: GagColors.craveSun, size: 92)
+                            .scaleEffect(isPulsing ? 1.07 : 1)
+                            .animation(
+                                reduceMotion
+                                    ? nil
+                                    : .easeInOut(duration: 1.2).repeatForever(autoreverses: true),
+                                value: isPulsing
+                            )
+                            .onAppear {
+                                guard !reduceMotion else { return }
+                                isPulsing = true
+                            }
+
+                        VStack(spacing: GagShapes.spacingS) {
+                            Text("VENDOR APPLICATION")
+                                .font(GagTypography.eyebrow)
+                                .tracking(1.2)
+                                .foregroundStyle(GagColors.onSurfaceVariant)
+
+                            Text("Application Under Review")
+                                .font(GagTypography.displaySmall)
+                                .foregroundStyle(GagColors.onSurface)
+                                .multilineTextAlignment(.center)
+
+                            Text("Your vendor account is pending approval.")
+                                .font(GagTypography.bodyLarge)
+                                .foregroundStyle(GagColors.onSurfaceVariant)
+                                .multilineTextAlignment(.center)
+                        }
+
+                        CravePanel(
+                            background: GagColors.surfaceVariant,
+                            borderColor: GagColors.ink,
+                            cornerRadius: GagShapes.radiusLarge,
+                            padding: GagShapes.spacingM
+                        ) {
+                            Text(
+                                "Our campus admin team will review your application and grant access once approved. "
+                                    + "You'll be able to manage your outlets, menus, and orders after approval."
+                            )
+                            .font(GagTypography.bodyMedium)
+                            .foregroundStyle(GagColors.onSurface)
+                            .multilineTextAlignment(.center)
+                        }
+
+                        if let statusFeedback {
+                            Text(statusFeedback)
+                                .font(GagTypography.labelMedium)
+                                .foregroundStyle(GagColors.onSurfaceVariant)
+                                .multilineTextAlignment(.center)
+                        }
+
+                        GagButton(
+                            title: "Check Approval Status",
+                            style: .primary,
+                            isLoading: isRefreshing,
+                            isEnabled: !isRefreshing && !isLoggingOut,
+                            accessibilityIdentifier: "pendingVendorRefreshStatus",
+                            action: { Task { await refreshStatus() } }
+                        )
                     }
-                    Text("Log Out")
-                        .font(GagTypography.labelLarge)
+                    .frame(maxWidth: .infinity)
                 }
-                .foregroundStyle(GagColors.onSurfaceVariant)
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: 52)
-                .overlay(
-                    GagShapes.cornerRadius(GagShapes.radiusLarge)
-                        .stroke(GagColors.outline, lineWidth: 1)
+
+                GagButton(
+                    title: "Log Out",
+                    style: .secondary,
+                    isLoading: isLoggingOut,
+                    isEnabled: !isLoggingOut && !isRefreshing,
+                    accessibilityIdentifier: "pendingVendorSignOut",
+                    action: {
+                        guard !isLoggingOut else { return }
+                        isLoggingOut = true
+                        Task {
+                            await appState.signOut()
+                            isLoggingOut = false
+                        }
+                    }
                 )
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .disabled(isLoggingOut)
-            .accessibilityIdentifier("pendingVendorSignOut")
-            .padding(.top, GagShapes.spacingXL)
+            .padding(.horizontal, GagShapes.pagePadding)
+            .padding(.bottom, GagShapes.spacingXL)
         }
-        .padding(.horizontal, GagShapes.spacingXXL)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(GagColors.background)
+        .background(GagColors.background.ignoresSafeArea())
+    }
+
+    @MainActor
+    private func refreshStatus() async {
+        guard !isRefreshing else { return }
+        isRefreshing = true
+        statusFeedback = nil
+        defer { isRefreshing = false }
+
+        do {
+            let role = try await appState.refreshUserRole()
+            if role == .pendingVendor {
+                statusFeedback = "Still pending admin approval. Please check back later."
+            }
+        } catch {
+            statusFeedback = error.localizedDescription
+        }
     }
 }
 

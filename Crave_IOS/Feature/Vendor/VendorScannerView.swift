@@ -109,9 +109,18 @@ struct VendorScannerView: View {
                         .font(GagTypography.bodyMedium)
                         .foregroundStyle(GagColors.onSurfaceVariant)
                         .multilineTextAlignment(.center)
-                    Button("Check Again") { viewModel.checkPermission() }
+                    HStack(spacing: GagShapes.spacingM) {
+                        Button("Check Again") { viewModel.checkPermission() }
+                            .font(GagTypography.labelLarge)
+                            .foregroundStyle(GagColors.brandOrange)
+                        Button("Open Settings") {
+                            if let url = URL(string: UIApplication.openSettingsURLString) {
+                                Task { @MainActor in await UIApplication.shared.open(url) }
+                            }
+                        }
                         .font(GagTypography.labelLarge)
-                        .foregroundStyle(GagColors.brandOrange)
+                        .foregroundStyle(GagColors.onSurface)
+                    }
                 }
                 .padding(GagShapes.spacingXL)
             }
@@ -159,6 +168,7 @@ struct QRScannerRepresentable: UIViewControllerRepresentable {
 
 final class QRScannerViewController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
     private let onCode: (String) -> Void
+    private let sessionQueue = DispatchQueue(label: "crave.qr.session")
     private var session: AVCaptureSession?
     private var lastCode: String?
 
@@ -192,14 +202,22 @@ final class QRScannerViewController: UIViewController, AVCaptureMetadataOutputOb
     }
 
     func stopSession() {
-        session?.stopRunning()
+        let currentSession = session
+        sessionQueue.async {
+            currentSession?.stopRunning()
+        }
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        if session?.isRunning == false {
+        let currentSession = session
+        if currentSession != nil {
             lastCode = nil
-            session?.startRunning()
+            sessionQueue.async {
+                if currentSession?.isRunning == false {
+                    currentSession?.startRunning()
+                }
+            }
         }
     }
 
@@ -225,7 +243,9 @@ final class QRScannerViewController: UIViewController, AVCaptureMetadataOutputOb
         view.layer.addSublayer(preview)
 
         self.session = session
-        session.startRunning()
+        sessionQueue.async {
+            session.startRunning()
+        }
     }
 
     func metadataOutput(
@@ -237,7 +257,7 @@ final class QRScannerViewController: UIViewController, AVCaptureMetadataOutputOb
               !code.isEmpty, code != lastCode
         else { return }
         lastCode = code
-        session?.stopRunning()
+        stopSession()
         onCode(code)
     }
 }

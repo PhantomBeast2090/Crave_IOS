@@ -43,7 +43,13 @@ struct FavoritesView: View {
                 }
             }
         }
+        .background(GagColors.background.ignoresSafeArea())
         .navigationTitle("Favorites")
+        .onAppear {
+            if !isLoading {
+                Task { await loadFavorites() }
+            }
+        }
         .task {
             if quickAdd == nil {
                 quickAdd = QuickAddHelper(repository: appState.repository.cart)

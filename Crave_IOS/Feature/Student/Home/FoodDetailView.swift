@@ -46,14 +46,18 @@ struct FoodDetailView: View {
                     foodImage(item, viewModel: viewModel)
                     foodInfo(item)
                     if !item.isAvailable {
-                        Text("Currently Unavailable")
-                            .font(GagTypography.labelLarge)
-                            .foregroundStyle(GagColors.error)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, GagShapes.spacingM)
-                            .background(GagColors.error.opacity(0.12))
-                            .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
-                            .padding(.horizontal, GagShapes.spacingL)
+                        CravePanel(
+                            background: GagColors.errorContainer,
+                            borderColor: GagColors.error,
+                            cornerRadius: GagShapes.radiusLarge,
+                            padding: GagShapes.spacingM
+                        ) {
+                            Text("Currently Unavailable")
+                                .font(GagTypography.labelLarge)
+                                .foregroundStyle(GagColors.error)
+                                .frame(maxWidth: .infinity)
+                        }
+                        .padding(.horizontal, GagShapes.pagePadding)
                     }
                     customizationsSection(item, viewModel: viewModel)
                     reviewsSection(item, viewModel: viewModel)
@@ -133,13 +137,16 @@ struct FoodDetailView: View {
                 Task { await viewModel.toggleFavorite() }
             } label: {
                 Image(systemName: item.isFavorite ? "heart.fill" : "heart")
-                    .font(.system(size: 20))
-                    .foregroundStyle(item.isFavorite ? GagColors.error : .white)
-                    .frame(width: 40, height: 40)
-                    .background(.black.opacity(0.3))
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(item.isFavorite ? GagColors.error : GagColors.inkFixed)
+                    .frame(width: 44, height: 44)
+                    .background(GagColors.paper)
                     .clipShape(Circle())
+                    .overlay(Circle().stroke(GagColors.inkFixed, lineWidth: 1.5))
                     .padding(GagShapes.spacingM)
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(item.isFavorite ? "Remove from favorites" : "Add to favorites")
             .sensoryFeedback(.selection, trigger: viewModel.favoriteToken)
         }
     }
@@ -294,6 +301,11 @@ struct FoodDetailView: View {
             .padding(.horizontal, GagShapes.spacingL)
             .padding(.vertical, GagShapes.spacingM)
             .background(GagColors.surface)
+            .overlay(alignment: .top) {
+                Rectangle()
+                    .fill(GagColors.ink)
+                    .frame(height: 1.5)
+            }
         }
     }
 
@@ -373,11 +385,11 @@ struct OptionChip: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, GagShapes.spacingM)
             .padding(.horizontal, GagShapes.spacingM)
-            .background(isSelected ? GagColors.brandOrange.opacity(0.12) : GagColors.surfaceVariant)
+            .background(isSelected ? GagColors.brandOrangeContainer : GagColors.surface)
             .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
             .overlay(
                 GagShapes.cornerRadius(GagShapes.radiusMedium)
-                    .stroke(isSelected ? GagColors.brandOrange : GagColors.outlineVariant, lineWidth: 2)
+                    .stroke(isSelected ? GagColors.ink : GagColors.outline, lineWidth: isSelected ? 2 : 1)
             )
         }
         .buttonStyle(.plain)

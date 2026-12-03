@@ -93,4 +93,6 @@ protocol AppRepository: Sendable {
     var admin: AdminRepository { get }
     var reviews: ReviewRepository { get }
     var vendorCatalog: VendorCatalogRepository { get }
+    var management: ManagementRepository { get }
+    var support: SupportRepository { get }
 }

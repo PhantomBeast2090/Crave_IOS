@@ -12,6 +12,8 @@ struct DefaultAppRepository: AppRepository, Sendable {
     let admin: AdminRepository
     let reviews: ReviewRepository
     let vendorCatalog: VendorCatalogRepository
+    let management: ManagementRepository
+    let support: SupportRepository
 
     init(
         outlets: OutletRepository,
@@ -22,7 +24,9 @@ struct DefaultAppRepository: AppRepository, Sendable {
         payments: PaymentRepository,
         admin: AdminRepository,
         reviews: ReviewRepository,
-        vendorCatalog: VendorCatalogRepository? = nil
+        vendorCatalog: VendorCatalogRepository? = nil,
+        management: ManagementRepository? = nil,
+        support: SupportRepository? = nil
     ) {
         self.outlets = outlets
         self.food = food
@@ -33,6 +37,8 @@ struct DefaultAppRepository: AppRepository, Sendable {
         self.admin = admin
         self.reviews = reviews
         self.vendorCatalog = vendorCatalog ?? UnavailableVendorCatalogRepository()
+        self.management = management ?? UnavailableManagementRepository()
+        self.support = support ?? UnavailableSupportRepository()
     }
 
     static func makeWithSwiftData(modelContainer: ModelContainer) -> DefaultAppRepository {
@@ -52,11 +58,15 @@ struct DefaultAppRepository: AppRepository, Sendable {
         let admin = SupabaseAdminRepository(client: client)
         let reviews = SupabaseReviewRepository(client: client)
         let vendorCatalog = SupabaseVendorCatalogRepository(client: client, auth: client.auth)
+        let management = SupabaseManagementRepository(client: client)
+        let support = SupabaseSupportRepository(client: client, auth: client.auth)
 
         return DefaultAppRepository(outlets: outlets, food: food, cart: cart,
                                     orders: orders, notifications: notifications,
                                     payments: payments, admin: admin, reviews: reviews,
-                                    vendorCatalog: vendorCatalog)
+                                    vendorCatalog: vendorCatalog,
+                                    management: management,
+                                    support: support)
     }
 
     static func makeInMemory() -> DefaultAppRepository {
@@ -77,9 +87,15 @@ struct DefaultAppRepository: AppRepository, Sendable {
         // fetched results in memory.
         let orders = SupabaseOrderRepository(client: client, modelContainer: nil)
         let reviews = SupabaseReviewRepository(client: client)
+        let vendorCatalog = SupabaseVendorCatalogRepository(client: client, auth: client.auth)
+        let management = SupabaseManagementRepository(client: client)
+        let support = SupabaseSupportRepository(client: client, auth: client.auth)
 
         return DefaultAppRepository(outlets: outlets, food: food, cart: cart,
                                     orders: orders, notifications: notifications,
-                                    payments: payments, admin: admin, reviews: reviews)
+                                    payments: payments, admin: admin, reviews: reviews,
+                                    vendorCatalog: vendorCatalog,
+                                    management: management,
+                                    support: support)
     }
 }

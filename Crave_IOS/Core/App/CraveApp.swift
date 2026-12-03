@@ -19,6 +19,9 @@ struct CraveApp: App {
                 .environment(appState)
                 .modelContainer(appState.modelContainer)
                 .preferredColorScheme(themeManager.colorScheme)
+                .onOpenURL { url in
+                    appState.handleDeepLink(url)
+                }
         }
     }
 }

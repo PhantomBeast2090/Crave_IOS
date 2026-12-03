@@ -24,6 +24,7 @@ struct SearchView: View {
                 quickAdd = QuickAddHelper(repository: appState.repository.cart)
             }
         }
+        .background(GagColors.background.ignoresSafeArea())
         .navigationTitle("Search")
         .toolbar(.hidden, for: .tabBar)
         .searchable(text: $query, prompt: "Search food, outlets...")

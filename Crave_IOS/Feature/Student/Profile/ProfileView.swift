@@ -22,7 +22,7 @@ struct ProfileView: View {
         .sheet(isPresented: $showEditProfile) {
             if let user = viewModel?.user {
                 NavigationStack {
-                    EditProfileSheet(user: user) { name, phone, reg in
+                    EditProfileSheet(user: user, externalError: viewModel?.saveError) { name, phone, reg in
                         await viewModel?.save(name: name, phone: phone, registrationNumber: reg) ?? false
                     }
                 }
@@ -70,6 +70,7 @@ struct ProfileView: View {
             Section("Your activity") {
                 NavigationLink { OrderHistoryView() } label: { menuRow("list.bullet.rectangle", "My Orders") }
                 NavigationLink { FavoritesView() } label: { menuRow("heart", "Favorites") }
+                NavigationLink { MyTicketsView() } label: { menuRow("lifepreserver", "My Support Tickets") }
             }
 
             Section("App") {
@@ -97,50 +98,55 @@ struct ProfileView: View {
     }
 
     private func userHeader(_ user: User) -> some View {
-        VStack(alignment: .leading, spacing: GagShapes.spacingM) {
-            HStack(spacing: GagShapes.spacingL) {
-                ZStack {
-                    Circle()
-                        .fill(GagColors.brandOrange.opacity(0.15))
-                        .frame(width: 64, height: 64)
-                    Text(initials(for: user.name))
-                        .font(GagTypography.titleLarge)
-                        .foregroundStyle(GagColors.brandOrange)
+        CraveBrutalCard {
+            VStack(alignment: .leading, spacing: GagShapes.spacingM) {
+                HStack(spacing: GagShapes.spacingL) {
+                    ZStack {
+                        Circle()
+                            .fill(GagColors.brandOrangeContainer)
+                            .frame(width: 64, height: 64)
+                            .overlay(Circle().stroke(GagColors.ink, lineWidth: 1.5))
+                        Text(initials(for: user.name))
+                            .font(GagTypography.titleLarge)
+                            .foregroundStyle(GagColors.ink)
+                    }
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(user.name.isEmpty ? "Student" : user.name)
+                            .font(GagTypography.titleMedium)
+                            .foregroundStyle(GagColors.onSurface)
+                        Text(user.role.rawValue.uppercased())
+                            .font(GagTypography.eyebrow)
+                            .tracking(1.0)
+                            .foregroundStyle(GagColors.onSurfaceVariant)
+                        Text(user.email)
+                            .font(GagTypography.labelSmall)
+                            .foregroundStyle(GagColors.onSurfaceDim)
+                    }
+                    Spacer()
                 }
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(user.name.isEmpty ? "Student" : user.name)
-                        .font(GagTypography.titleMedium)
-                        .foregroundStyle(GagColors.onSurface)
-                    Text(user.role.rawValue.capitalized)
+                if let phone = user.phone, !phone.isEmpty {
+                    Label(phone, systemImage: "phone")
                         .font(GagTypography.labelMedium)
                         .foregroundStyle(GagColors.onSurfaceVariant)
-                    Text(user.email)
-                        .font(GagTypography.labelSmall)
-                        .foregroundStyle(GagColors.onSurfaceDim)
                 }
-                Spacer()
-            }
+                if let reg = user.registrationNumber, !reg.isEmpty {
+                    Label(reg, systemImage: "badge")
+                        .font(GagTypography.labelMedium)
+                        .foregroundStyle(GagColors.onSurfaceVariant)
+                }
 
-            if let phone = user.phone, !phone.isEmpty {
-                Label(phone, systemImage: "phone")
-                    .font(GagTypography.labelMedium)
-                    .foregroundStyle(GagColors.onSurfaceVariant)
+                Button {
+                    showEditProfile = true
+                } label: {
+                    Label("Edit Profile", systemImage: "pencil")
+                        .font(GagTypography.labelLarge)
+                        .foregroundStyle(GagColors.brandOrange)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
             }
-            if let reg = user.registrationNumber, !reg.isEmpty {
-                Label(reg, systemImage: "badge")
-                    .font(GagTypography.labelMedium)
-                    .foregroundStyle(GagColors.onSurfaceVariant)
-            }
-
-            Button {
-                showEditProfile = true
-            } label: {
-                Label("Edit Profile", systemImage: "pencil")
-                    .font(GagTypography.labelLarge)
-                    .foregroundStyle(GagColors.brandOrange)
-            }
-            .buttonStyle(.plain)
         }
         .padding(.vertical, GagShapes.spacingS)
     }
@@ -173,12 +179,14 @@ struct EditProfileSheet: View {
     @State private var registrationNumber: String
     @State private var isSaving = false
     @State private var errorMessage: String?
+    let externalError: String?
     let save: (String, String?, String?) async -> Bool
 
-    init(user: User, save: @escaping (String, String?, String?) async -> Bool) {
+    init(user: User, externalError: String? = nil, save: @escaping (String, String?, String?) async -> Bool) {
         self._name = State(initialValue: user.name)
         self._phone = State(initialValue: user.phone ?? "")
         self._registrationNumber = State(initialValue: user.registrationNumber ?? "")
+        self.externalError = externalError
         self.save = save
     }
 
@@ -219,7 +227,7 @@ struct EditProfileSheet: View {
                         ) {
                             dismiss()
                         } else {
-                            errorMessage = "Couldn't save. Please try again."
+                            errorMessage = externalError ?? "Couldn't save. Please try again."
                         }
                     }
                 }

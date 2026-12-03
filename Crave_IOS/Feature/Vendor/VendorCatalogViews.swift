@@ -10,8 +10,13 @@ final class VendorFoodEditorViewModel {
     private(set) var categories: [FoodCategory] = []
     var draft = VendorFoodDraft()
     var validationError: String?
+    var showErrors = false
     var isSaving = false
     var didSave = false
+
+    var errors: VendorRules.FoodErrors {
+        VendorRules.validateFood(draft)
+    }
 
     private let repository: VendorCatalogRepository
     private let foodId: String?
@@ -45,36 +50,31 @@ final class VendorFoodEditorViewModel {
 
     func save() async {
         guard !isSaving else { return }
-        guard let error = validateDraft() else {
-            isSaving = true
+        showErrors = true
+        let errors = VendorRules.validateFood(draft)
+        guard !errors.any else {
             validationError = nil
-            defer { isSaving = false }
-            do {
-                _ = try await repository.saveFood(draft)
-                didSave = true
-            } catch {
-                validationError = error.localizedDescription
-            }
             return
         }
-        validationError = error
-    }
-
-    private func validateDraft() -> String? {
-        guard draft.name.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 else { return "Enter a name with at least 2 characters." }
-        guard let price = Double(draft.priceText), price > 0, price <= 10_000 else { return "Enter a price between ₹0 and ₹10,000." }
-        guard draft.description.count <= 500 else { return "Keep the description under 500 characters." }
-        guard !draft.categoryId.isEmpty else { return "Choose a category." }
-        guard let prep = Int(draft.prepTimeText), (0...180).contains(prep) else { return "Preparation time must be between 0 and 180 minutes." }
-        return nil
+        isSaving = true
+        validationError = nil
+        defer { isSaving = false }
+        do {
+            _ = try await repository.saveFood(draft)
+            didSave = true
+        } catch {
+            validationError = error.localizedDescription
+        }
     }
 }
 
 struct VendorFoodEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var viewModel: VendorFoodEditorViewModel
+    private let onSaved: (() -> Void)?
 
-    init(repository: VendorCatalogRepository, foodId: String? = nil) {
+    init(repository: VendorCatalogRepository, foodId: String? = nil, onSaved: (() -> Void)? = nil) {
+        self.onSaved = onSaved
         _viewModel = State(initialValue: VendorFoodEditorViewModel(repository: repository, foodId: foodId))
     }
 
@@ -95,12 +95,16 @@ struct VendorFoodEditorView: View {
                     }
                     Section("Details") {
                         TextField("Name", text: $viewModel.draft.name)
+                        fieldError(viewModel.errors.name)
                         TextField("Description", text: $viewModel.draft.description, axis: .vertical)
                             .lineLimit(2...5)
+                        fieldError(viewModel.errors.description)
                         TextField("Price (₹)", text: $viewModel.draft.priceText)
                             .keyboardType(.decimalPad)
+                        fieldError(viewModel.errors.price)
                         TextField("Preparation minutes", text: $viewModel.draft.prepTimeText)
                             .keyboardType(.numberPad)
+                        fieldError(viewModel.errors.prep)
                         Picker("Category", selection: $viewModel.draft.categoryId) {
                             Text("Choose category").tag("")
                             ForEach(viewModel.categories) { category in
@@ -108,8 +112,10 @@ struct VendorFoodEditorView: View {
                                     .tag(category.id)
                             }
                         }
+                        fieldError(viewModel.errors.category)
                         TextField("Image URL (optional)", text: $viewModel.draft.imageUrl)
                             .keyboardType(.URL)
+                        fieldError(viewModel.errors.image)
                     }
                     Section {
                         Toggle("Vegetarian", isOn: $viewModel.draft.isVeg)
@@ -133,7 +139,19 @@ struct VendorFoodEditorView: View {
             if case .loading = viewModel.state { await viewModel.load() }
         }
         .onChange(of: viewModel.didSave) { _, saved in
-            if saved { dismiss() }
+            if saved {
+                onSaved?()
+                dismiss()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func fieldError(_ message: String?) -> some View {
+        if viewModel.showErrors, let message {
+            Text(message)
+                .font(.caption)
+                .foregroundStyle(GagColors.error)
         }
     }
 }
@@ -149,6 +167,7 @@ final class VendorInventoryViewModel {
     var quantityText = ""
     var lowThresholdText = ""
     var actionError: String?
+    var message: String?
     var isBusy = false
 
     enum LoadState { case loading, loaded, error(String) }
@@ -184,11 +203,17 @@ final class VendorInventoryViewModel {
 
     func saveEdit() async {
         guard let row = editing, !isBusy else { return }
-        guard let quantity = Int(quantityText), (0...99_999).contains(quantity),
-              let low = Int(lowThresholdText), (0...10_000).contains(low) else {
-            actionError = "Enter a quantity from 0 to 99,999 and a warning level from 0 to 10,000."
+        let trimmedQty = quantityText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedLow = lowThresholdText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let error = VendorRules.validateStock(trimmedQty) {
+            actionError = error
             return
         }
+        if let error = VendorRules.validateLowThreshold(trimmedLow) {
+            actionError = error
+            return
+        }
+        guard let quantity = Int(trimmedQty), let low = Int(trimmedLow) else { return }
         isBusy = true
         defer { isBusy = false }
         do {
@@ -199,6 +224,8 @@ final class VendorInventoryViewModel {
                 lowStockThreshold: low
             )
             editing = nil
+            actionError = nil
+            message = "Stock updated"
             await load()
         } catch {
             actionError = error.localizedDescription
@@ -240,6 +267,16 @@ struct VendorInventoryView: View {
                         Text("Needs attention").tag(VendorInventoryViewModel.Filter.attention)
                         Text("Out of stock").tag(VendorInventoryViewModel.Filter.out)
                     }
+                    if let message = viewModel.message {
+                        Text(message)
+                            .font(.caption)
+                            .foregroundStyle(GagColors.success)
+                    }
+                    if let actionError = viewModel.actionError, viewModel.editing == nil {
+                        Text(actionError)
+                            .font(.caption)
+                            .foregroundStyle(GagColors.error)
+                    }
                     ForEach(viewModel.visibleRows) { row in
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
@@ -267,7 +304,7 @@ struct VendorInventoryView: View {
             }
         }
         .navigationTitle("Inventory")
-        .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Done") { dismiss() } } }
+        .refreshable { await viewModel.load() }
         .task {
             if case .loading = viewModel.state { await viewModel.load() }
         }
@@ -280,7 +317,7 @@ struct VendorInventoryView: View {
             Button("Save") { Task { await viewModel.saveEdit() } }
             Button("Cancel", role: .cancel) { viewModel.editing = nil }
         } message: {
-            Text("Stock saves use compare-and-set so an order cannot be overwritten accidentally.")
+            Text(viewModel.actionError ?? "Stock saves use compare-and-set so an order cannot be overwritten accidentally.")
         }
     }
 

@@ -13,7 +13,7 @@ struct VendorAnalyticsView: View {
                 GagLoadingView(message: "Loading analytics…")
             }
         }
-        .background(AppTheme.screenBackground)
+        .background(GagColors.background.ignoresSafeArea())
         .navigationTitle("Analytics")
         .task { await setupViewModel() }
     }
@@ -35,39 +35,54 @@ struct VendorAnalyticsView: View {
                 Task { await viewModel.refresh() }
             }
             .padding(.horizontal, GagShapes.spacingL)
-        case .loaded(let revenue, let completed, let topItems):
+        case .loaded(let metrics):
             ScrollView {
                 VStack(alignment: .leading, spacing: GagShapes.spacingL) {
+                    Picker("Timeframe", selection: Binding(
+                        get: { viewModel.timeframe },
+                        set: { viewModel.timeframe = $0 }
+                    )) {
+                        ForEach(VendorAnalyticsViewModel.Timeframe.allCases) { tf in
+                            Text(tf.rawValue).tag(tf)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+
                     Text("Overview")
                         .font(GagTypography.titleMedium)
                         .foregroundStyle(GagColors.onSurface)
 
-                    HStack(spacing: GagShapes.spacingM) {
-                        GagStatTile(title: "Total Revenue", value: Formatters.price(revenue))
-                        GagStatTile(title: "Completed Orders", value: "\(completed)")
+                    VStack(spacing: GagShapes.spacingS) {
+                        HStack(spacing: GagShapes.spacingM) {
+                            GagStatTile(title: "Revenue", value: Formatters.price(metrics.totalRevenue), accent: GagColors.success)
+                            GagStatTile(title: "Completed", value: "\(metrics.completedOrders)", accent: GagColors.brandOrange)
+                        }
+                        HStack(spacing: GagShapes.spacingM) {
+                            GagStatTile(title: "Avg Order", value: Formatters.price(metrics.averageOrderValue), accent: GagColors.info)
+                            GagStatTile(title: "Cancelled", value: "\(metrics.cancelledOrRejected)", accent: GagColors.error)
+                        }
                     }
 
-                    if !topItems.isEmpty {
+                    if !metrics.topItems.isEmpty {
                         Text("Top Selling Items")
                             .font(GagTypography.titleSmall)
                             .foregroundStyle(GagColors.onSurface)
-                        ForEach(topItems) { item in
-                            HStack {
-                                Text(item.name)
-                                    .font(GagTypography.bodyMedium)
-                                    .foregroundStyle(GagColors.onSurface)
-                                Spacer()
-                                Text("\(item.sold) sold")
-                                    .font(GagTypography.labelMedium)
-                                    .foregroundStyle(GagColors.onSurfaceVariant)
+                        ForEach(metrics.topItems) { item in
+                            CravePanel(borderColor: GagColors.ink, padding: GagShapes.spacingM) {
+                                HStack {
+                                    Text(item.name)
+                                        .font(GagTypography.bodyMedium)
+                                        .foregroundStyle(GagColors.onSurface)
+                                    Spacer()
+                                    Text("\(item.sold) sold")
+                                        .font(GagTypography.mono)
+                                        .foregroundStyle(GagColors.onSurfaceVariant)
+                                }
                             }
-                            .padding(GagShapes.spacingM)
-                            .background(GagColors.surface)
-                            .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
                         }
                     }
                 }
-                .padding(GagShapes.spacingL)
+                .padding(GagShapes.pagePadding)
             }
             .refreshable { await viewModel.refresh() }
         }
