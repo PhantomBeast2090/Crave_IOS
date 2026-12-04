@@ -481,3 +481,104 @@ final class CampusMarketTests: XCTestCase {
         XCTAssertEqual(GagColors.stallAccent(named: nil, fallbackIndex: 1), GagColors.craveChartreuse)
     }
 }
+
+// MARK: - Canonical Dish Photo Catalog Tests
+
+@MainActor
+final class DishPhotoCatalogTests: XCTestCase {
+    func testAllCanonicalAssetsExistAndLoadInMainBundle() {
+        XCTAssertEqual(DishPhotoCatalog.allAssetNames.count, 34)
+        for asset in DishPhotoCatalog.allAssetNames {
+            XCTAssertNotNil(
+                UIImage(named: asset),
+                "Missing or invalid image asset in Assets.xcassets/FoodPhotos: \(asset)"
+            )
+        }
+    }
+
+    func testSameDishAcrossDifferentOutletsResolvesToIdenticalPhoto() {
+        let outletA = FoodItem(
+            id: "1", name: "Chicken  Biryani", description: "", imageUrl: nil,
+            price: 180, outletId: "out-a", outletName: "Sohana Biryani House",
+            category: "Biryani", isVeg: false, isAvailable: true,
+            prepTimeMinutes: 15, rating: 4.5, totalReviews: 10,
+            ingredients: [], customizations: [], tags: [],
+            calories: nil, isPopular: true, isRecommended: false
+        )
+        let outletB = FoodItem(
+            id: "2", name: "chicken biryani", description: "", imageUrl: nil,
+            price: 190, outletId: "out-b", outletName: "Classic Biryani - Evergreen",
+            category: "Biryani / Pulao", isVeg: false, isAvailable: true,
+            prepTimeMinutes: 12, rating: 4.2, totalReviews: 5,
+            ingredients: [], customizations: [], tags: [],
+            calories: nil, isPopular: false, isRecommended: true
+        )
+
+        XCTAssertEqual(DishPhotoCatalog.canonicalKey(forDishName: outletA.name), "chicken biryani")
+        XCTAssertEqual(DishPhotoCatalog.canonicalKey(forDishName: outletB.name), "chicken biryani")
+        XCTAssertEqual(DishPhotoCatalog.assetName(for: outletA), "food_chicken_biryani")
+        XCTAssertEqual(DishPhotoCatalog.assetName(for: outletA), DishPhotoCatalog.assetName(for: outletB))
+    }
+
+    func testWordBoundaryEdgeCasesAndDietarySafety() {
+        // "steam" must not trigger "tea"
+        XCTAssertEqual(
+            DishPhotoCatalog.assetName(name: "Steam Chicken Momo's", category: "Momo's", isVeg: false),
+            "food_momos"
+        )
+        // "Bread Omelet" must beat category substring "Momos"
+        XCTAssertEqual(
+            DishPhotoCatalog.assetName(name: "Bread Omelet", category: "Momos / Omelet / Jumbo Sandwich", isVeg: false),
+            "food_bread_omelette"
+        )
+        // "Booster" must not trigger "Boost" chocolate shake
+        XCTAssertEqual(
+            DishPhotoCatalog.assetName(name: "Abc Booster", category: "Special / Health Shake", isVeg: true),
+            "food_fresh_juice"
+        )
+        // Vegetarian items must NEVER resolve to meat/egg photos
+        let vegProbes: [(String, String)] = [
+            ("Veg Shawarma Roll", "Shawarma"),
+            ("Paneer Roll", "Veg Roll"),
+            ("Veg Biryani", "Biryani"),
+            ("Gobi 65", "Starter"),
+            ("Paneer Tikka", "Tandoori"),
+        ]
+        for (name, cat) in vegProbes {
+            let resolved = DishPhotoCatalog.assetName(name: name, category: cat, isVeg: true)
+            XCTAssertFalse(
+                DishPhotoCatalog.nonVegOnlyAssets.contains(resolved),
+                "Vegetarian dish '\(name)' resolved to non-veg asset '\(resolved)'"
+            )
+        }
+    }
+
+    func testCuratedExploreCategoriesFiltersSyntheticAndDeduplicatesSpotlight() {
+        let sample = [
+            FoodCategory(id: "z1", name: "ZZ-SYNTH e7f784fa", emoji: "x", imageUrl: nil),
+            FoodCategory(id: "a1", name: "Add-on", emoji: "🍽️", imageUrl: nil),
+            FoodCategory(id: "c1", name: "Biryani", emoji: "🍽️", imageUrl: nil),
+            FoodCategory(id: "c2", name: "Biryani / Pulao", emoji: "🍽️", imageUrl: nil),
+            FoodCategory(id: "c3", name: "Kabab Shawarma", emoji: "🍽️", imageUrl: nil),
+            FoodCategory(id: "c4", name: "Signature Dosa", emoji: "🍽️", imageUrl: nil),
+            FoodCategory(id: "c5", name: "Momo's", emoji: "🍽️", imageUrl: nil),
+            FoodCategory(id: "c6", name: "Rice / Noodles", emoji: "🍽️", imageUrl: nil),
+            FoodCategory(id: "c7", name: "Chicken Roll", emoji: "🍽️", imageUrl: nil),
+            FoodCategory(id: "c8", name: "Fresh Juice", emoji: "🍽️", imageUrl: nil),
+            FoodCategory(id: "c9", name: "Mojito", emoji: "🍽️", imageUrl: nil),
+            FoodCategory(id: "c10", name: "Pasta", emoji: "🍽️", imageUrl: nil),
+        ]
+
+        let curated = DishPhotoCatalog.curatedExploreCategories(from: sample, spotlightLimit: 8)
+        XCTAssertFalse(curated.allClean.contains { $0.name.contains("ZZ-SYNTH") })
+        XCTAssertFalse(curated.allClean.contains { $0.name == "Add-on" })
+        XCTAssertEqual(curated.spotlight.count, 8)
+        XCTAssertEqual(curated.more.count, 2)
+        // Spotlight prefers distinct canonical photos rather than both Biryani rows
+        let spotlightAssets = Set(curated.spotlight.map { DishPhotoCatalog.assetName(forCategory: $0.name) })
+        XCTAssertEqual(spotlightAssets.count, 8)
+        for cat in curated.allClean {
+            XCTAssertNotNil(UIImage(named: DishPhotoCatalog.assetName(forCategory: cat.name)))
+        }
+    }
+}

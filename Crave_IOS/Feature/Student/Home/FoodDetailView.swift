@@ -116,22 +116,13 @@ struct FoodDetailView: View {
 
     private func foodImage(_ item: FoodItem, viewModel: FoodDetailViewModel) -> some View {
         ZStack(alignment: .topTrailing) {
-            Group {
-                if let urlString = item.imageUrl, let url = URL(string: urlString) {
-                    AsyncImage(url: url) { phase in
-                        switch phase {
-                        case .success(let image):
-                            image.resizable().scaledToFill()
-                        default:
-                            imagePlaceholder
-                        }
-                    }
-                } else {
-                    imagePlaceholder
+            Color.clear
+                .frame(height: 240)
+                .frame(maxWidth: .infinity)
+                .overlay {
+                    CraveDishPhotoView(item: item)
                 }
-            }
-            .frame(height: 240)
-            .clipped()
+                .clipped()
 
             Button {
                 Task { await viewModel.toggleFavorite() }
@@ -148,15 +139,6 @@ struct FoodDetailView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(item.isFavorite ? "Remove from favorites" : "Add to favorites")
             .sensoryFeedback(.selection, trigger: viewModel.favoriteToken)
-        }
-    }
-
-    private var imagePlaceholder: some View {
-        ZStack {
-            GagColors.surfaceVariant
-            Image(systemName: "fork.knife")
-                .font(.system(size: 48))
-                .foregroundStyle(GagColors.onSurfaceDim)
         }
     }
 

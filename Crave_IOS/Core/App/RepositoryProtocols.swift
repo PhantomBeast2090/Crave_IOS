@@ -86,6 +86,7 @@ protocol FoodRepository: Sendable {
 protocol AppRepository: Sendable {
     var outlets: OutletRepository { get }
     var food: FoodRepository { get }
+    var search: SearchRepository { get }
     var cart: CartRepository { get }
     var orders: OrderRepository { get }
     var notifications: NotificationRepository { get }

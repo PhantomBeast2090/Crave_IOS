@@ -173,26 +173,14 @@ struct CartItemRow: View {
 
     var body: some View {
         HStack(spacing: GagShapes.spacingM) {
-            Group {
-                if let urlString = item.foodImageUrl, let url = URL(string: urlString) {
-                    AsyncImage(url: url) { phase in
-                        switch phase {
-                        case .success(let image):
-                            image.resizable().scaledToFill()
-                        default:
-                            itemPlaceholder
-                        }
-                    }
-                } else {
-                    itemPlaceholder
-                }
-            }
-            .frame(width: 60, height: 60)
-            .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
-            .overlay(
-                GagShapes.cornerRadius(GagShapes.radiusMedium)
-                    .stroke(GagColors.ink, lineWidth: 1)
-            )
+            CraveDishPhotoView(cartItem: item)
+                .frame(width: 60, height: 60)
+                .clipped()
+                .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
+                .overlay(
+                    GagShapes.cornerRadius(GagShapes.radiusMedium)
+                        .stroke(GagColors.ink, lineWidth: 1)
+                )
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
@@ -255,14 +243,6 @@ struct CartItemRow: View {
             return "\(custom.optionName) (+\(Formatters.price(custom.extraPrice)))"
         }
         return custom.optionName
-    }
-
-    private var itemPlaceholder: some View {
-        ZStack {
-            GagColors.surfaceVariant
-            Image(systemName: "fork.knife")
-                .foregroundStyle(GagColors.onSurfaceDim)
-        }
     }
 }
 

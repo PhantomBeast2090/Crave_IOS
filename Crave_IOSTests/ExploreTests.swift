@@ -258,3 +258,499 @@ final class ExploreDiscoveryTests: XCTestCase {
         XCTAssertEqual(favorites.map(\.id), ["available"])
     }
 }
+
+// MARK: - Search Query Parser
+
+@MainActor
+final class SearchQueryParserTests: XCTestCase {
+    private let outlets: [Outlet] = [
+        Outlet(
+            id: "outlet-ev",
+            name: "Evergreen - Java Green Food Court",
+            description: "Biryani and rolls",
+            imageUrl: nil,
+            location: OutletLocation(building: "Java Green", floor: "G", description: "", latitude: nil, longitude: nil),
+            isOpen: true,
+            operatingHours: OperatingHours(openTime: "08:00", closeTime: "22:00", daysOpen: ["Mon"]),
+            currentQueueSize: 2,
+            estimatedWaitMinutes: 8,
+            categories: ["Biryani", "Rolls"],
+            rating: 4.4,
+            totalReviews: 120,
+            vendorId: "v-1",
+            isActive: true,
+            phone: nil,
+            campusZone: "Java Green"
+        ),
+        Outlet(
+            id: "outlet-bt",
+            name: "Butty - The Food Paradise",
+            description: "South Indian & Burgers",
+            imageUrl: nil,
+            location: OutletLocation(building: "Main Block", floor: "1", description: "", latitude: nil, longitude: nil),
+            isOpen: true,
+            operatingHours: OperatingHours(openTime: "08:00", closeTime: "21:00", daysOpen: ["Mon"]),
+            currentQueueSize: 0,
+            estimatedWaitMinutes: 5,
+            categories: ["Signature Dosa", "Burger"],
+            rating: 4.1,
+            totalReviews: 40,
+            vendorId: "v-2",
+            isActive: true,
+            phone: nil,
+            campusZone: "Main Block"
+        ),
+    ]
+
+    private let categories: [FoodCategory] = [
+        FoodCategory(id: "c1", name: "Biryani", emoji: "🍛", imageUrl: nil),
+        FoodCategory(id: "c2", name: "Signature Dosa", emoji: "🥞", imageUrl: nil),
+        FoodCategory(id: "c3", name: "ZZ-SYNTH test", emoji: "X", imageUrl: nil),
+    ]
+
+    func testExactDishQueryClassifiesAsDish() {
+        let parsed = SearchQueryParser.parse("chicken biryani", outlets: outlets, categories: categories)
+        XCTAssertEqual(parsed.intent, .dish)
+        XCTAssertEqual(parsed.dishSearchTerm, "chicken biryani")
+        XCTAssertNil(parsed.extractedVeg)
+        XCTAssertNil(parsed.extractedMaxPrice)
+        XCTAssertTrue(parsed.matchedOutletIds.isEmpty)
+    }
+
+    func testIndianTransliterationsNormalizeCleanly() {
+        XCTAssertEqual(
+            SearchQueryParser.parse("biriyani", outlets: outlets, categories: categories).canonicalQuery,
+            "biryani"
+        )
+        XCTAssertEqual(
+            SearchQueryParser.parse("panner chilly", outlets: outlets, categories: categories).canonicalQuery,
+            "paneer chilli"
+        )
+        XCTAssertEqual(
+            SearchQueryParser.parse("dossa", outlets: outlets, categories: categories).canonicalQuery,
+            "dosa"
+        )
+    }
+
+    func testCombinedDishAndOutletQuerySplitsCleanly() {
+        let parsed = SearchQueryParser.parse(
+            "chicken biryani Java Green",
+            outlets: outlets,
+            categories: categories
+        )
+        XCTAssertEqual(parsed.intent, .combined)
+        XCTAssertEqual(parsed.dishSearchTerm, "chicken biryani")
+        XCTAssertEqual(parsed.matchedOutletIds, ["outlet-ev"])
+    }
+
+    func testVegAndPriceConstraintExtraction() {
+        let parsed = SearchQueryParser.parse("veg pizza under 150", outlets: outlets, categories: categories)
+        XCTAssertEqual(parsed.intent, .combined)
+        XCTAssertEqual(parsed.extractedVeg, true)
+        XCTAssertEqual(parsed.extractedMaxPrice, 150)
+        XCTAssertEqual(parsed.dishSearchTerm, "pizza")
+    }
+
+    func testNonVegNeverTriggersVegConstraint() {
+        let parsed = SearchQueryParser.parse("non veg rolls below 120", outlets: outlets, categories: categories)
+        XCTAssertEqual(parsed.extractedVeg, false)
+        XCTAssertEqual(parsed.extractedMaxPrice, 120)
+        XCTAssertEqual(parsed.dishSearchTerm, "rolls")
+    }
+
+    func testExploratoryNaturalLanguageMappings() {
+        let spicy = SearchQueryParser.parse("something spicy", outlets: outlets, categories: categories)
+        XCTAssertEqual(spicy.intent, .exploratory)
+        XCTAssertTrue(spicy.exploratoryTags.contains("spicy"))
+        XCTAssertTrue(spicy.exploratoryKeywords.contains("schezwan"))
+
+        let snacks = SearchQueryParser.parse("quick snacks", outlets: outlets, categories: categories)
+        XCTAssertEqual(snacks.intent, .exploratory)
+        XCTAssertTrue(snacks.exploratoryTags.contains("quick"))
+
+        let sweet = SearchQueryParser.parse("something sweet", outlets: outlets, categories: categories)
+        XCTAssertEqual(sweet.intent, .exploratory)
+        XCTAssertTrue(sweet.exploratoryTags.contains("sweet"))
+    }
+
+    func testOutletOnlyQueryClassifiesAsOutlet() {
+        let parsed = SearchQueryParser.parse("Evergreen", outlets: outlets, categories: categories)
+        XCTAssertEqual(parsed.intent, .outlet)
+        XCTAssertEqual(parsed.matchedOutletIds, ["outlet-ev"])
+        XCTAssertTrue(parsed.dishSearchTerm.isEmpty)
+    }
+}
+
+// MARK: - Search Ranking Engine
+
+@MainActor
+final class SearchRankingEngineTests: XCTestCase {
+    private let engine = SearchRankingEngine()
+
+    private func makeOutlet(id: String, name: String, isOpen: Bool = true, rating: Double = 4.2) -> Outlet {
+        Outlet(
+            id: id,
+            name: name,
+            description: "Campus stall",
+            imageUrl: nil,
+            location: OutletLocation(building: "Java Green", floor: "1", description: "", latitude: nil, longitude: nil),
+            isOpen: isOpen,
+            operatingHours: OperatingHours(openTime: "08:00", closeTime: "22:00", daysOpen: ["Mon"]),
+            currentQueueSize: 2,
+            estimatedWaitMinutes: 5,
+            categories: ["Biryani"],
+            rating: rating,
+            totalReviews: 20,
+            vendorId: "v-1",
+            isActive: true,
+            phone: nil,
+            campusZone: "Java Green"
+        )
+    }
+
+    private func makeDish(
+        id: String,
+        name: String,
+        outletId: String = "o-1",
+        outletName: String = "Evergreen",
+        price: Double = 120,
+        isVeg: Bool = false,
+        isAvailable: Bool = true,
+        isPopular: Bool = false,
+        category: String = "Biryani"
+    ) -> FoodItem {
+        FoodItem(
+            id: id,
+            name: name,
+            description: "",
+            imageUrl: nil,
+            price: price,
+            outletId: outletId,
+            outletName: outletName,
+            category: category,
+            isVeg: isVeg,
+            isAvailable: isAvailable,
+            prepTimeMinutes: 10,
+            rating: 4.3,
+            totalReviews: 12,
+            ingredients: [],
+            customizations: [],
+            tags: [],
+            calories: nil,
+            isPopular: isPopular,
+            isRecommended: false
+        )
+    }
+
+    func testExactMatchOutranksHighPopularityPartialMatch() {
+        let outlets = [makeOutlet(id: "o-1", name: "Evergreen")]
+        let partialPopular = makeDish(id: "partial", name: "Chicken 65 Biryani", isPopular: true)
+        let exact = makeDish(id: "exact", name: "Chicken Biryani", isPopular: false)
+
+        let parsed = SearchQueryParser.parse("chicken biryani", outlets: outlets, categories: [])
+        let ranked = engine.rankDishes(
+            items: [partialPopular, exact],
+            outlets: outlets,
+            parsed: parsed,
+            filter: DishSearchFilterState()
+        )
+
+        XCTAssertEqual(ranked.results.map(\.id), ["exact", "partial"])
+    }
+
+    func testTypoToleranceFindsDishesForBiriyaniAndPanner() {
+        let outlets = [makeOutlet(id: "o-1", name: "Evergreen")]
+        let items = [
+            makeDish(id: "b1", name: "Chicken Biryani"),
+            makeDish(id: "p1", name: "Paneer Butter Masala", isVeg: true, category: "Indian Veg Gravy"),
+        ]
+
+        let parsedBiriyani = SearchQueryParser.parse("biriyani", outlets: outlets, categories: [])
+        let resBiriyani = engine.rankDishes(items: items, outlets: outlets, parsed: parsedBiriyani, filter: DishSearchFilterState())
+        XCTAssertEqual(resBiriyani.results.map(\.id), ["b1"])
+
+        let parsedPanner = SearchQueryParser.parse("panner", outlets: outlets, categories: [])
+        let resPanner = engine.rankDishes(items: items, outlets: outlets, parsed: parsedPanner, filter: DishSearchFilterState())
+        XCTAssertEqual(resPanner.results.map(\.id), ["p1"])
+    }
+
+    func testAvailableAtOpenOutletOutranksClosedOutlet() {
+        let openOutlet = makeOutlet(id: "o-open", name: "Open Stall", isOpen: true)
+        let closedOutlet = makeOutlet(id: "o-closed", name: "Closed Stall", isOpen: false)
+        let dClosed = makeDish(id: "d-closed", name: "Chicken Biryani", outletId: "o-closed", outletName: "Closed Stall")
+        let dOpen = makeDish(id: "d-open", name: "Chicken Biryani", outletId: "o-open", outletName: "Open Stall")
+
+        let parsed = SearchQueryParser.parse("chicken biryani", outlets: [openOutlet, closedOutlet], categories: [])
+        let ranked = engine.rankDishes(
+            items: [dClosed, dOpen],
+            outlets: [openOutlet, closedOutlet],
+            parsed: parsed,
+            filter: DishSearchFilterState()
+        )
+
+        XCTAssertEqual(ranked.results.map(\.id), ["d-open", "d-closed"])
+    }
+
+    func testOutletRankingPrioritizesOpenMatchedOutletAndCountsMatchingDishes() {
+        let classic = makeOutlet(id: "o-ev", name: "Classic Biryani Express", isOpen: true, rating: 4.5)
+        let closed = makeOutlet(id: "o-cl", name: "Old Biryani Point", isOpen: false, rating: 4.6)
+        let items = [
+            makeDish(id: "d1", name: "Chicken Biryani", outletId: "o-ev", outletName: "Classic Biryani Express"),
+            makeDish(id: "d2", name: "Mutton Biryani", outletId: "o-ev", outletName: "Classic Biryani Express"),
+            makeDish(id: "d3", name: "Egg Biryani", outletId: "o-cl", outletName: "Old Biryani Point"),
+        ]
+
+        let parsed = SearchQueryParser.parse("biryani", outlets: [classic, closed], categories: [])
+        let ranked = engine.rankOutlets(outlets: [closed, classic], items: items, parsed: parsed, filter: OutletSearchFilterState())
+
+        XCTAssertEqual(ranked.results.first?.id, "o-ev")
+        XCTAssertEqual(ranked.results.first?.matchingDishCount, 2)
+    }
+
+    func testGroupedAutocompleteExcludesSyntheticCategories() {
+        let outlets = [makeOutlet(id: "o-1", name: "Biryani House")]
+        let items = [
+            makeDish(id: "d1", name: "Chicken Biryani", outletId: "o-1"),
+            makeDish(id: "d2", name: "Chicken Biryani", outletId: "o-2"),
+        ]
+        let cats = [
+            FoodCategory(id: "c1", name: "Biryani", emoji: "🍛", imageUrl: nil),
+            FoodCategory(id: "c2", name: "ZZ-SYNTH Biryani", emoji: "X", imageUrl: nil),
+        ]
+
+        let group = engine.buildSuggestions(query: "biry", items: items, outlets: outlets, categories: cats)
+        XCTAssertEqual(group.dishes.count, 1)
+        XCTAssertTrue(group.dishes[0].subtitle.contains("2 outlets"))
+        XCTAssertEqual(group.outlets.count, 1)
+        XCTAssertEqual(group.categories.map(\.title), ["Biryani"])
+    }
+
+    func testEmptyRecoveryProvidesDidYouMeanAndAlternatives() {
+        let items = [
+            makeDish(id: "d1", name: "Chicken Biryani", isPopular: true),
+            makeDish(id: "d2", name: "Paneer Tikka", isVeg: true, isPopular: true),
+        ]
+        let cats = [FoodCategory(id: "c1", name: "Biryani", emoji: "🍛", imageUrl: nil)]
+        let parsed = SearchQueryParser.parse("bryani", outlets: [], categories: cats)
+
+        let recovery = engine.buildRecovery(parsed: parsed, items: items, categories: cats)
+        XCTAssertFalse(recovery.didYouMean.isEmpty)
+        XCTAssertTrue(recovery.didYouMean.contains("Chicken Biryani"))
+        XCTAssertFalse(recovery.relatedDishes.isEmpty)
+    }
+
+    func testPaginationReturnsDisjointSlices() {
+        let outlets = [makeOutlet(id: "o-1", name: "Evergreen")]
+        let items = (1...25).map { idx in
+            makeDish(id: "id-\(idx)", name: String(format: "Biryani %02d", idx))
+        }
+        let parsed = SearchQueryParser.parse("biryani", outlets: outlets, categories: [])
+        let page0 = engine.rankDishes(items: items, outlets: outlets, parsed: parsed, filter: DishSearchFilterState(), page: 0, pageSize: 10)
+        let page1 = engine.rankDishes(items: items, outlets: outlets, parsed: parsed, filter: DishSearchFilterState(), page: 1, pageSize: 10)
+        let page2 = engine.rankDishes(items: items, outlets: outlets, parsed: parsed, filter: DishSearchFilterState(), page: 2, pageSize: 10)
+
+        XCTAssertEqual(page0.totalCount, 25)
+        XCTAssertEqual(page0.results.count, 10)
+        XCTAssertTrue(page0.hasMore)
+        XCTAssertEqual(page1.results.count, 10)
+        XCTAssertTrue(page1.hasMore)
+        XCTAssertEqual(page2.results.count, 5)
+        XCTAssertFalse(page2.hasMore)
+        XCTAssertTrue(Set(page0.results.map(\.id)).isDisjoint(with: Set(page1.results.map(\.id))))
+    }
+}
+
+// MARK: - UnifiedSearchViewModel & Repository Tests
+
+@MainActor
+private final class RecordingSearchRepository: SearchRepository, @unchecked Sendable {
+    var delegate: SearchRepository
+    var loggedEvents: [SearchAnalyticsEvent] = []
+    var trendingToReturn: [TrendingSearchItem] = []
+
+    init(delegate: SearchRepository) {
+        self.delegate = delegate
+    }
+
+    func search(
+        query: String,
+        dishFilter: DishSearchFilterState,
+        outletFilter: OutletSearchFilterState,
+        dismissedAutoConstraints: Set<String>,
+        dishPage: Int,
+        outletPage: Int,
+        pageSize: Int
+    ) async throws -> UnifiedSearchResults {
+        try await delegate.search(
+            query: query,
+            dishFilter: dishFilter,
+            outletFilter: outletFilter,
+            dismissedAutoConstraints: dismissedAutoConstraints,
+            dishPage: dishPage,
+            outletPage: outletPage,
+            pageSize: pageSize
+        )
+    }
+
+    func suggestions(for query: String, limit: Int) async throws -> SearchSuggestionGroup {
+        try await delegate.suggestions(for: query, limit: limit)
+    }
+
+    func trendingSearches(limit: Int) async throws -> [TrendingSearchItem] {
+        trendingToReturn
+    }
+
+    func personalizedOrderAgain(limit: Int) async throws -> [FoodItem] {
+        try await delegate.personalizedOrderAgain(limit: limit)
+    }
+
+    func logEvent(_ event: SearchAnalyticsEvent) async {
+        loggedEvents.append(event)
+    }
+
+    func invalidateCache() async {
+        await delegate.invalidateCache()
+    }
+}
+
+@MainActor
+final class UnifiedSearchViewModelTests: XCTestCase {
+    private func makeTestEnvironment() -> (
+        vm: UnifiedSearchViewModel,
+        recorder: RecordingSearchRepository,
+        recent: RecentSearchStore
+    ) {
+        let food = StubFood()
+        food.allFoodToReturn = [
+            Fixtures.foodItem(id: "d1", name: "Chicken Biryani", outletId: "o1", outletName: "Evergreen", price: 140, isPopular: true),
+            Fixtures.foodItem(id: "d2", name: "Paneer Tikka Roll", outletId: "o1", outletName: "Evergreen", price: 110, isPopular: false),
+            Fixtures.foodItem(id: "d3", name: "Masala Dosa", outletId: "o2", outletName: "Butty", price: 70, isPopular: true),
+        ]
+        food.popularToReturn = [food.allFoodToReturn[0], food.allFoodToReturn[2]]
+        food.categoriesToReturn = [
+            FoodCategory(id: "c1", name: "Biryani", emoji: "🍛", imageUrl: nil),
+            FoodCategory(id: "c2", name: "South Indian", emoji: "🥞", imageUrl: nil),
+        ]
+
+        let outlets = StubOutlets()
+        outlets.outletsToReturn = [
+            Fixtures.outlet(id: "o1", name: "Evergreen"),
+            Fixtures.outlet(id: "o2", name: "Butty"),
+        ]
+
+        let orders = FakeOrders()
+        orders.placedOrders = [
+            Fixtures.order(
+                id: "ord-1",
+                outletId: "o2",
+                outletName: "Butty",
+                items: [Fixtures.orderItem(id: "oi-1", foodItemId: "d3", foodName: "Masala Dosa")]
+            )
+        ]
+
+        let baseSearch = SupabaseSearchRepository(client: nil, food: food, outlets: outlets, orders: orders)
+        let recorder = RecordingSearchRepository(delegate: baseSearch)
+        let suiteName = "crave.search.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName) ?? .standard
+        let recent = RecentSearchStore(defaults: defaults, storageKey: "recent.test")
+
+        let appRepo = DefaultAppRepository(
+            outlets: outlets,
+            food: food,
+            cart: FakeCart(),
+            orders: orders,
+            notifications: StubNotifications(),
+            payments: FakePayments(),
+            admin: StubAdmin(),
+            reviews: FakeReviews(),
+            search: recorder
+        )
+        let vm = UnifiedSearchViewModel(
+            repository: appRepo,
+            recentStore: recent,
+            autocompleteDebounceNs: 20_000_000,
+            searchDebounceNs: 30_000_000
+        )
+        return (vm, recorder, recent)
+    }
+
+    func testTabSwitchPreservesQueryAndFilters() async {
+        let env = makeTestEnvironment()
+        await env.vm.submitSearch("Evergreen")
+        env.vm.setMaxPrice(150)
+        await waitUntil {
+            if case .results = env.vm.phase { return true }
+            return false
+        }
+
+        env.vm.selectTab(.outlets)
+        XCTAssertEqual(env.vm.activeTab, .outlets)
+        XCTAssertEqual(env.vm.trimmedQuery, "Evergreen")
+        XCTAssertEqual(env.vm.dishFilter.maxPrice, 150)
+
+        env.vm.selectTab(.dishes)
+        XCTAssertEqual(env.vm.activeTab, .dishes)
+        XCTAssertEqual(env.vm.trimmedQuery, "Evergreen")
+    }
+
+    func testRecentSearchesPersistDeduplicateAndClear() async {
+        let env = makeTestEnvironment()
+        await env.vm.submitSearch("biryani")
+        await env.vm.submitSearch("dosa")
+        await env.vm.submitSearch("Biryani")
+
+        XCTAssertEqual(env.vm.recentSearches, ["Biryani", "dosa"])
+        env.vm.removeRecentSearch("dosa")
+        XCTAssertEqual(env.vm.recentSearches, ["Biryani"])
+        env.vm.clearRecentSearches()
+        XCTAssertTrue(env.vm.recentSearches.isEmpty)
+    }
+
+    func testTrendingIsNeverFabricatedAndOrderAgainUsesRealHistory() async {
+        let env = makeTestEnvironment()
+        await env.vm.loadLandingData()
+
+        XCTAssertTrue(env.vm.trendingSearches.isEmpty, "Must not fabricate trending searches when backend returns none")
+        XCTAssertEqual(env.vm.orderAgainDishes.map(\.id), ["d3"])
+    }
+
+    func testDebounceCancelsSupersededQuery() async {
+        let env = makeTestEnvironment()
+        env.vm.updateQuery("biryani")
+        env.vm.updateQuery("dosa")
+
+        await waitUntil {
+            if case .results(let r) = env.vm.phase {
+                return r.parsedQuery.rawQuery == "dosa"
+            }
+            return false
+        }
+
+        guard case .results(let results) = env.vm.phase else {
+            return XCTFail("Expected results")
+        }
+        XCTAssertEqual(results.dishes.map(\.id), ["d3"])
+    }
+
+    func testMigration019DeclaresAllRequiredSearchPrimitives() throws {
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let migrationUrl = repoRoot.appendingPathComponent("supabase/migrations/019_advanced_search_engine.sql")
+        let sql = try String(contentsOf: migrationUrl, encoding: .utf8)
+
+        for requiredToken in [
+            "pg_trgm",
+            "search_synonyms",
+            "search_events",
+            "search_dishes_v2",
+            "search_outlets_v2",
+            "get_search_suggestions",
+            "get_trending_searches",
+            "log_search_event",
+            "ENABLE ROW LEVEL SECURITY",
+        ] {
+            XCTAssertTrue(sql.contains(requiredToken), "Missing SQL token: \(requiredToken)")
+        }
+    }
+}

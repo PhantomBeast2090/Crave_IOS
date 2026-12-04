@@ -236,8 +236,9 @@ final class FakeSheet: PaymentSheetProvider {
 final class StubOutlets: OutletRepository, @unchecked Sendable {
     /// Optional configured outlet (tests that need a loadable detail screen).
     var outletToReturn: Outlet?
+    var outletsToReturn: [Outlet] = []
     func observeOutlets() -> AsyncStream<[Outlet]> { AsyncStream { $0.finish() } }
-    func refreshOutlets() async throws -> [Outlet] { [] }
+    func refreshOutlets() async throws -> [Outlet] { outletsToReturn }
     func refreshAllOutlets() async throws -> [Outlet] { [] }
     func getOutletById(_ outletId: String) async throws -> Outlet {
         if let outletToReturn { return outletToReturn }

@@ -142,24 +142,36 @@ final class SupabaseFoodRepository: FoodRepository, Sendable {
     
     func getAllFood() async throws -> [FoodItem] {
         print("📋 [SupabaseFoodRepo] Fetching all available food items...")
-        
-        let dtos: [FoodItemDto]
-        do {
-            dtos = try await client
-                .from("food_items")
-                .select(foodColumns)
-                .eq("is_available", value: true)
-                .execute()
-                .value
-        } catch {
-            print("❌ [SupabaseFoodRepo] All-food decode/fetch failed: \(describeDecodingError(error))")
-            throw AppError.message("Couldn't load food items: \(describeDecodingError(error))")
+
+        // Paginate past PostgREST's 1,000-row default cap so the complete catalog loads.
+        var allDtos: [FoodItemDto] = []
+        let pageSize = 1000
+        var offset = 0
+
+        while true {
+            let batch: [FoodItemDto]
+            do {
+                batch = try await client
+                    .from("food_items")
+                    .select(foodColumns)
+                    .eq("is_available", value: true)
+                    .order("id", ascending: true)
+                    .range(from: offset, to: offset + pageSize - 1)
+                    .execute()
+                    .value
+            } catch {
+                print("❌ [SupabaseFoodRepo] All-food decode/fetch failed: \(describeDecodingError(error))")
+                throw AppError.message("Couldn't load food items: \(describeDecodingError(error))")
+            }
+            allDtos.append(contentsOf: batch)
+            if batch.count < pageSize { break }
+            offset += pageSize
         }
-        
-        print("✅ [SupabaseFoodRepo] Retrieved \(dtos.count) items")
-        
+
+        print("✅ [SupabaseFoodRepo] Retrieved \(allDtos.count) items")
+
         let favIds = try await getFavoriteIds()
-        return dtos.map { $0.toDomain(favoriteIds: favIds) }
+        return allDtos.map { $0.toDomain(favoriteIds: favIds) }
     }
     
     func getCategories() async throws -> [FoodCategory] {

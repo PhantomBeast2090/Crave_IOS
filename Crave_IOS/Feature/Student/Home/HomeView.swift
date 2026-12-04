@@ -101,6 +101,13 @@ struct HomeView: View {
                 SpatialMarketMapView(outlets: [])
             }
         }
+        .navigationDestination(isPresented: $showAllCategories) {
+            if case .loaded(_, let categories) = viewModel?.state {
+                AllCategoriesView(categories: categories)
+            } else {
+                AllCategoriesView(categories: [])
+            }
+        }
         .sheet(isPresented: $showCheckout) {
             if let liveCart {
                 CheckoutView(cart: liveCart)
@@ -345,25 +352,14 @@ struct HomeView: View {
                     StallAwningStripe(primaryColor: isNight ? GagColors.craveSun : GagColors.brandOrange, height: 12)
 
                     HStack(spacing: GagShapes.spacingM) {
-                        Group {
-                            if let urlString = item.imageUrl, let url = URL(string: urlString) {
-                                AsyncImage(url: url) { phase in
-                                    switch phase {
-                                    case .success(let image): image.resizable().scaledToFill()
-                                    default: featuredThumbPlaceholder
-                                    }
-                                }
-                            } else {
-                                featuredThumbPlaceholder
-                            }
-                        }
-                        .frame(width: 88, height: 88)
-                        .clipped()
-                        .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
-                        .overlay(
-                            GagShapes.cornerRadius(GagShapes.radiusLarge)
-                                .stroke(GagColors.ink, lineWidth: 1.5)
-                        )
+                        CraveDishPhotoView(item: item)
+                            .frame(width: 88, height: 88)
+                            .clipped()
+                            .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
+                            .overlay(
+                                GagShapes.cornerRadius(GagShapes.radiusLarge)
+                                    .stroke(GagColors.ink, lineWidth: 1.5)
+                            )
 
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(spacing: 6) {
@@ -413,15 +409,6 @@ struct HomeView: View {
         .accessibilityIdentifier("homeMainStageCard")
     }
 
-    private var featuredThumbPlaceholder: some View {
-        ZStack {
-            GagColors.surfaceVariant
-            Image(systemName: "flame.fill")
-                .font(.system(size: 26))
-                .foregroundStyle(GagColors.brandOrange)
-        }
-    }
-
     private func activeOrderCard(_ order: Order) -> some View {
         NavigationLink {
             OrderTrackingView(orderId: order.id)
@@ -450,23 +437,21 @@ struct HomeView: View {
     }
 
     private func categoriesSection(_ categories: [FoodCategory]) -> some View {
-        let visibleCategories = showAllCategories ? categories : Array(categories.prefix(5))
+        let curated = DishPhotoCatalog.curatedExploreCategories(from: categories, spotlightLimit: 10)
         return VStack(alignment: .leading, spacing: GagShapes.spacingM) {
             CraveHeading(
                 eyebrow: "CRAVINGS",
                 title: "Categories",
-                actionTitle: categories.count > 5 ? (showAllCategories ? "Show less" : "Show more") : nil,
-                onAction: categories.count > 5 ? {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        showAllCategories.toggle()
-                    }
+                actionTitle: curated.allClean.count > 1 ? "Show more" : nil,
+                onAction: curated.allClean.count > 1 ? {
+                    showAllCategories = true
                 } : nil
             )
             .padding(.horizontal, GagShapes.pagePadding)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: GagShapes.spacingS) {
-                    ForEach(visibleCategories) { category in
+                    ForEach(curated.spotlight) { category in
                         NavigationLink {
                             CategoryResultsView(category: category)
                         } label: {
@@ -476,6 +461,7 @@ struct HomeView: View {
                     }
                 }
                 .padding(.horizontal, GagShapes.pagePadding)
+                .padding(.bottom, 5)
             }
         }
     }
@@ -577,26 +563,18 @@ private struct HomePopularGridCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Group {
-                if let urlString = item.imageUrl, let url = URL(string: urlString) {
-                    AsyncImage(url: url) { phase in
-                        switch phase {
-                        case .success(let image): image.resizable().scaledToFill()
-                        default: placeholder
-                        }
-                    }
-                } else {
-                    placeholder
+            Color.clear
+                .frame(height: 100)
+                .frame(maxWidth: .infinity)
+                .overlay {
+                    CraveDishPhotoView(item: item)
                 }
-            }
-            .frame(height: 100)
-            .frame(maxWidth: .infinity)
-            .clipped()
-            .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
-            .overlay(
-                GagShapes.cornerRadius(GagShapes.radiusMedium)
-                    .stroke(GagColors.ink, lineWidth: 1)
-            )
+                .clipped()
+                .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
+                .overlay(
+                    GagShapes.cornerRadius(GagShapes.radiusMedium)
+                        .stroke(GagColors.ink, lineWidth: 1)
+                )
 
             HStack(spacing: 4) {
                 VegIndicator(isVeg: item.isVeg, size: 12)
@@ -641,44 +619,52 @@ private struct HomePopularGridCard: View {
                 .stroke(GagColors.ink, lineWidth: 1.5)
         )
     }
-
-    private var placeholder: some View {
-        ZStack {
-            GagColors.surfaceVariant
-            Image(systemName: "fork.knife")
-                .font(.system(size: 22))
-                .foregroundStyle(GagColors.onSurfaceDim)
-        }
-    }
 }
 
 struct CategoryChip: View {
+    @Environment(\.colorScheme) private var colorScheme
     let category: FoodCategory
 
+    private var hardShadowColor: Color {
+        colorScheme == .dark ? Color.black.opacity(0.65) : GagColors.inkFixed
+    }
+
     var body: some View {
-        VStack(spacing: GagShapes.spacingXS) {
-            // Backend emojis are empty upstream: the vector motif IS the
-            // category identity (falls back to the emoji when present).
-            if category.emoji.isEmpty {
-                CategoryArtwork(motif: CategoryMotif.of(category.name), size: 52)
-            } else {
-                Text(category.emoji)
-                    .font(.system(size: 28))
-                    .frame(height: 52)
-            }
+        VStack(alignment: .leading, spacing: 0) {
+            Color.clear
+                .frame(width: 112, height: 74)
+                .overlay {
+                    CraveCategoryPhotoView(category: category)
+                }
+                .clipped()
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .fill(GagColors.ink)
+                        .frame(height: 1.5)
+                }
+
             Text(category.name)
                 .font(GagTypography.labelMedium)
+                .fontWeight(.semibold)
                 .foregroundStyle(GagColors.onSurface)
-                .lineLimit(1)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+                .frame(width: 100, height: 36, alignment: .leading)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 6)
         }
-        .frame(width: 92)
-        .padding(.vertical, GagShapes.spacingM)
+        .frame(width: 112)
         .background(GagColors.surface)
         .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
-        .overlay(
+        .overlay {
             GagShapes.cornerRadius(GagShapes.radiusLarge)
-                .stroke(GagColors.ink, lineWidth: 1.5)
-        )
+                .stroke(GagColors.ink, lineWidth: 1.75)
+        }
+        .background {
+            GagShapes.cornerRadius(GagShapes.radiusLarge)
+                .fill(hardShadowColor)
+                .offset(x: 2, y: 3)
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(category.name) category")
     }

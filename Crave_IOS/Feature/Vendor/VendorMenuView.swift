@@ -153,16 +153,27 @@ struct VendorMenuView: View {
                     Task { await viewModel.refresh() }
                 }
             } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(item.name)
-                        .font(GagTypography.bodyMedium)
-                        .foregroundStyle(GagColors.onSurface)
-                    Text("\(Formatters.price(item.price)) · \(item.category)")
-                        .font(GagTypography.labelSmall)
-                        .foregroundStyle(GagColors.onSurfaceVariant)
-                    Text(item.isAvailable ? "Available" : "Out of Stock")
-                        .font(GagTypography.labelMedium)
-                        .foregroundStyle(item.isAvailable ? GagColors.success : GagColors.error)
+                HStack(spacing: GagShapes.spacingM) {
+                    CraveDishPhotoView(item: item)
+                        .frame(width: 48, height: 48)
+                        .clipped()
+                        .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
+                        .overlay(
+                            GagShapes.cornerRadius(GagShapes.radiusMedium)
+                                .stroke(GagColors.ink, lineWidth: 1)
+                        )
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.name)
+                            .font(GagTypography.bodyMedium)
+                            .foregroundStyle(GagColors.onSurface)
+                        Text("\(Formatters.price(item.price)) · \(item.category)")
+                            .font(GagTypography.labelSmall)
+                            .foregroundStyle(GagColors.onSurfaceVariant)
+                        Text(item.isAvailable ? "Available" : "Out of Stock")
+                            .font(GagTypography.labelMedium)
+                            .foregroundStyle(item.isAvailable ? GagColors.success : GagColors.error)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())

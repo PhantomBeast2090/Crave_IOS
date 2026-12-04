@@ -125,34 +125,13 @@ struct FoodItemCard: View {
     }
 
     private var foodImage: some View {
-        Group {
-            if let urlString = item.imageUrl, let url = URL(string: urlString) {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image.resizable().scaledToFill()
-                    default:
-                        placeholder
-                    }
-                }
-            } else {
-                placeholder
-            }
-        }
-        .frame(width: 76, height: 76)
-        .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
-        .overlay(
-            GagShapes.cornerRadius(GagShapes.radiusLarge)
-                .stroke(GagColors.ink, lineWidth: 1)
-        )
-    }
-
-    private var placeholder: some View {
-        ZStack {
-            GagColors.surfaceVariant
-            Image(systemName: "fork.knife")
-                .font(.system(size: 24))
-                .foregroundStyle(GagColors.onSurfaceDim)
-        }
+        CraveDishPhotoView(item: item)
+            .frame(width: 76, height: 76)
+            .clipped()
+            .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
+            .overlay(
+                GagShapes.cornerRadius(GagShapes.radiusLarge)
+                    .stroke(GagColors.ink, lineWidth: 1)
+            )
     }
 }

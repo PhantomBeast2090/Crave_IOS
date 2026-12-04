@@ -152,6 +152,15 @@ struct OrderDetailView: View {
             ForEach(Array(order.items.enumerated()), id: \.element.id) { index, item in
                 VStack(alignment: .leading, spacing: GagShapes.spacingS) {
                     HStack(spacing: GagShapes.spacingM) {
+                        CraveDishPhotoView(orderItem: item)
+                            .frame(width: 44, height: 44)
+                            .clipped()
+                            .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
+                            .overlay(
+                                GagShapes.cornerRadius(GagShapes.radiusMedium)
+                                    .stroke(GagColors.ink, lineWidth: 1)
+                            )
+
                         VStack(alignment: .leading, spacing: 2) {
                             HStack {
                                 VegIndicator(isVeg: item.isVeg)
