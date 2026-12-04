@@ -42,15 +42,18 @@ struct FestivalMarqueeBanner: View {
                 TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
                     Canvas { ctx, size in
                         let elapsed = context.date.timeIntervalSinceReferenceDate
-                        let cycle: CGFloat = 520
-                        let shift = CGFloat(elapsed * 26).truncatingRemainder(dividingBy: cycle)
-                        let resolved = ctx.resolve(
-                            Text("\(tickerText)    •    \(tickerText)")
+                        let singleText = ctx.resolve(
+                            Text("\(tickerText)   •   ")
                                 .font(GagTypography.eyebrow)
                                 .foregroundStyle(textColor)
                         )
-                        ctx.draw(resolved, at: CGPoint(x: size.width / 2 - shift + cycle * 0.5, y: size.height / 2), anchor: .center)
-                        ctx.draw(resolved, at: CGPoint(x: size.width / 2 - shift - cycle * 0.5, y: size.height / 2), anchor: .center)
+                        let measured = singleText.measure(in: CGSize(width: 4000, height: size.height)).width
+                        let cycle = max(measured, size.width + 60)
+                        let shift = CGFloat(elapsed * 32).truncatingRemainder(dividingBy: cycle)
+                        let centerY = size.height / 2
+                        ctx.draw(singleText, at: CGPoint(x: cycle * 0.5 - shift, y: centerY), anchor: .center)
+                        ctx.draw(singleText, at: CGPoint(x: cycle * 1.5 - shift, y: centerY), anchor: .center)
+                        ctx.draw(singleText, at: CGPoint(x: cycle * 2.5 - shift, y: centerY), anchor: .center)
                     }
                 }
             }
@@ -332,7 +335,9 @@ struct FloatingMarketTrayBar: View {
                         .lineLimit(1)
                     Text("\(Formatters.price(cart.subtotal)) + 5% tax")
                         .font(GagTypography.eyebrow)
+                        .monospacedDigit()
                         .foregroundStyle(GagColors.craveSun)
+                        .contentTransition(.numericText(value: cart.subtotal))
                 }
 
                 Spacer(minLength: 8)
@@ -356,7 +361,8 @@ struct FloatingMarketTrayBar: View {
             )
             .shadow(color: GagColors.inkFixed.opacity(0.35), radius: 0, x: 3, y: 4)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(CraveTactileButtonStyle(pressedScale: 0.98))
+        .sensoryFeedback(.impact(weight: .light), trigger: cart.totalItems)
         .accessibilityIdentifier("floatingMarketTrayButton")
         .accessibilityLabel("Market tray for \(cart.outletName), \(cart.totalItems) items, subtotal \(Formatters.price(cart.subtotal)). Open checkout.")
     }

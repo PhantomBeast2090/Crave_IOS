@@ -754,3 +754,128 @@ final class UnifiedSearchViewModelTests: XCTestCase {
         }
     }
 }
+
+// MARK: - Outlet Menu Categorizer Tests
+
+@MainActor
+final class OutletMenuCategorizerTests: XCTestCase {
+    private func dish(
+        id: String,
+        name: String,
+        category: String,
+        isVeg: Bool = true,
+        isPopular: Bool = false,
+        isRecommended: Bool = false
+    ) -> FoodItem {
+        FoodItem(
+            id: id,
+            name: name,
+            description: "",
+            imageUrl: nil,
+            price: 120,
+            outletId: "o1",
+            outletName: "Butty",
+            category: category,
+            isVeg: isVeg,
+            isAvailable: true,
+            prepTimeMinutes: 10,
+            rating: 0,
+            totalReviews: 0,
+            ingredients: [],
+            customizations: [],
+            tags: [],
+            calories: nil,
+            isPopular: isPopular,
+            isRecommended: isRecommended
+        )
+    }
+
+    func testGroupsCategoriesByCountWithAddOnsLastAndRoutesSynthetic() {
+        let menu = [
+            dish(id: "1", name: "Mayonnaise", category: "Roll Add-on", isVeg: true),
+            dish(id: "2", name: "Cheese Dip", category: "Add-on", isVeg: true),
+            dish(id: "3", name: "Chicken Shawarma", category: "Shawarma", isVeg: false),
+            dish(id: "4", name: "Spicy Shawarma", category: "Shawarma", isVeg: false),
+            dish(id: "5", name: "Peri Shawarma", category: "Shawarma", isVeg: false),
+            dish(id: "6", name: "Paneer Tikka", category: "Veg Starter", isVeg: true),
+            dish(id: "7", name: "Mystery Snack", category: "ZZ-SYNTH foo", isVeg: true),
+        ]
+
+        let sections = OutletMenuCategorizer.sections(from: menu)
+        let titles = sections.map(\.title)
+
+        // No Recommended section fabricated when no item is flagged popular/recommended.
+        XCTAssertFalse(titles.contains("Recommended for you"))
+        XCTAssertEqual(titles.first, "Shawarma")
+        XCTAssertTrue(titles.contains("More Dishes"))
+        XCTAssertFalse(titles.contains("ZZ-SYNTH foo"))
+        // Add-on sections stay at the very bottom.
+        XCTAssertEqual(Array(titles.suffix(2)), ["Add-on", "Roll Add-on"])
+    }
+
+    func testRecommendedSectionAppearsOnlyWhenFlaggedItemsExist() {
+        let menu = [
+            dish(id: "1", name: "Chicken Biryani", category: "Biryani", isVeg: false, isPopular: true),
+            dish(id: "2", name: "Veg Biryani", category: "Biryani", isVeg: true, isPopular: false),
+        ]
+
+        let sections = OutletMenuCategorizer.sections(from: menu)
+        XCTAssertEqual(sections.first?.title, "Recommended for you")
+        XCTAssertEqual(sections.first?.items.map(\.id), ["1"])
+    }
+
+    func testDietFiltersAndSynonymInMenuSearch() {
+        let menu = [
+            dish(id: "1", name: "Chicken Biryani", category: "Biryani", isVeg: false),
+            dish(id: "2", name: "Chicken Cheese Omelette", category: "Bread Omelette", isVeg: false),
+            dish(id: "3", name: "Paneer Tikka", category: "Veg Starter", isVeg: true),
+        ]
+
+        XCTAssertTrue(OutletMenuCategorizer.hasEggItems(in: menu))
+
+        let vegSections = OutletMenuCategorizer.sections(from: menu, dietFilter: .veg)
+        XCTAssertEqual(vegSections.map(\.title), ["Veg Starter"])
+
+        let eggSections = OutletMenuCategorizer.sections(from: menu, dietFilter: .egg)
+        XCTAssertEqual(eggSections.map(\.title), ["Bread Omelette"])
+
+        let nonVegSections = OutletMenuCategorizer.sections(from: menu, dietFilter: .nonVeg)
+        XCTAssertEqual(Set(nonVegSections.map(\.title)), ["Biryani", "Bread Omelette"])
+
+        let searchSections = OutletMenuCategorizer.sections(from: menu, searchQuery: "biriyani")
+        XCTAssertEqual(searchSections.map(\.title), ["Biryani"])
+        XCTAssertEqual(searchSections.first?.items.map(\.id), ["1"])
+    }
+}
+
+// MARK: - Crave Motion & Home Campaign Tests
+
+@MainActor
+final class CraveMotionAndHomeTests: XCTestCase {
+    func testReduceMotionDisablesStandardAnimations() {
+        XCTAssertNil(CraveMotion.resolve(CraveMotion.press, reduceMotion: true))
+        XCTAssertNotNil(CraveMotion.resolve(CraveMotion.press, reduceMotion: false))
+        XCTAssertEqual(CraveMotion.resolveGentle(CraveMotion.heroEntrance, reduceMotion: true), CraveMotion.reducedFallback)
+    }
+
+    func testHomeCampaignPrefersSignatureMealOverPlainDrink() {
+        let juice = Fixtures.foodItem(id: "j1", name: "Sweet Lime", category: "Fresh Juice", isPopular: true)
+        let biryani = Fixtures.foodItem(id: "b1", name: "Chicken Biryani", category: "Biryani", isPopular: true)
+        let picked = HomeCampaignBuilder.featuredSignatureDish(from: [juice, biryani])
+        XCTAssertEqual(picked?.id, "b1")
+    }
+
+    func testHomeCampaignSlotAdaptsAcrossDaylightAndNightHours() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Asia/Kolkata")!
+        let morning = cal.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 8))!
+        let lunch = cal.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 13))!
+        let evening = cal.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 17))!
+        let night = cal.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 22))!
+
+        XCTAssertEqual(HomeCampaignSlot.current(for: morning), .morning)
+        XCTAssertEqual(HomeCampaignSlot.current(for: lunch), .lunch)
+        XCTAssertEqual(HomeCampaignSlot.current(for: evening), .evening)
+        XCTAssertEqual(HomeCampaignSlot.current(for: night), .night)
+    }
+}

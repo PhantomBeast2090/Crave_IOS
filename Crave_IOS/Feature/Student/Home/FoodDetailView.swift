@@ -39,8 +39,8 @@ struct FoodDetailView: View {
             VStack(alignment: .leading, spacing: GagShapes.spacingL) {
                 switch viewModel.state {
                 case .idle, .loading:
-                    GagLoadingView(message: "Loading…")
-                        .frame(height: 300)
+                    CraveDishSkeletonList(count: 3)
+                        .padding(.horizontal, GagShapes.pagePadding)
 
                 case .loaded(let item):
                     foodImage(item, viewModel: viewModel)
@@ -117,12 +117,20 @@ struct FoodDetailView: View {
     private func foodImage(_ item: FoodItem, viewModel: FoodDetailViewModel) -> some View {
         ZStack(alignment: .topTrailing) {
             Color.clear
-                .frame(height: 240)
+                .frame(height: 276)
                 .frame(maxWidth: .infinity)
                 .overlay {
                     CraveDishPhotoView(item: item)
+                        .craveScrollParallax(magnitude: 24)
                 }
                 .clipped()
+
+            LinearGradient(
+                colors: [Color.black.opacity(0.28), .clear, Color.black.opacity(0.35)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .allowsHitTesting(false)
 
             Button {
                 Task { await viewModel.toggleFavorite() }
@@ -130,13 +138,15 @@ struct FoodDetailView: View {
                 Image(systemName: item.isFavorite ? "heart.fill" : "heart")
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(item.isFavorite ? GagColors.error : GagColors.inkFixed)
+                    .symbolEffect(.bounce, value: viewModel.favoriteToken)
                     .frame(width: 44, height: 44)
                     .background(GagColors.paper)
                     .clipShape(Circle())
                     .overlay(Circle().stroke(GagColors.inkFixed, lineWidth: 1.5))
+                    .shadow(color: .black.opacity(0.22), radius: 6, x: 0, y: 3)
                     .padding(GagShapes.spacingM)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(CraveTactileButtonStyle())
             .accessibilityLabel(item.isFavorite ? "Remove from favorites" : "Add to favorites")
             .sensoryFeedback(.selection, trigger: viewModel.favoriteToken)
         }
@@ -267,7 +277,9 @@ struct FoodDetailView: View {
                     VStack(alignment: .trailing, spacing: 1) {
                         Text(Formatters.price(total))
                             .font(GagTypography.titleMedium)
+                            .monospacedDigit()
                             .foregroundStyle(GagColors.onSurface)
+                            .contentTransition(.numericText(value: total))
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                         Text("+ 5% GST at checkout")

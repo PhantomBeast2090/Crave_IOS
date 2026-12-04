@@ -200,10 +200,13 @@ struct CartItemRow: View {
                 HStack(spacing: 4) {
                     Text("\(Formatters.price(item.price)) × \(item.quantity)")
                         .font(GagTypography.labelMedium)
+                        .monospacedDigit()
                         .foregroundStyle(GagColors.onSurfaceVariant)
                     Text(Formatters.price(item.itemTotal))
                         .font(GagTypography.labelLarge)
+                        .monospacedDigit()
                         .foregroundStyle(GagColors.brandOrange)
+                        .contentTransition(.numericText(value: item.itemTotal))
                 }
             }
 
@@ -225,6 +228,7 @@ struct CartItemRow: View {
                 QuantitySelector(quantity: item.quantity, min: 1, max: CartMath.maxQuantity) { newValue in
                     Task { await viewModel.updateQuantity(item, quantity: newValue) }
                 }
+                .sensoryFeedback(.impact(weight: .light), trigger: item.quantity)
             }
         }
         .padding(GagShapes.spacingM)
@@ -259,7 +263,9 @@ struct SummaryRow: View {
             Spacer()
             Text(Formatters.price(value))
                 .font(isTotal ? GagTypography.titleMedium : GagTypography.bodyMedium)
+                .monospacedDigit()
                 .foregroundStyle(GagColors.onSurface)
+                .contentTransition(.numericText(value: value))
         }
     }
 }

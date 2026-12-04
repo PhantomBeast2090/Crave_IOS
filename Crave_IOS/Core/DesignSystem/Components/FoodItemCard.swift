@@ -47,91 +47,94 @@ private struct Triangle: Shape {
 /// tappable inside the link.
 struct FoodItemCard: View {
     let item: FoodItem
+    var showOutletName: Bool = false
     var onAddToCart: (() -> Void)? = nil
 
     var body: some View {
         HStack(alignment: .top, spacing: GagShapes.spacingM) {
-                foodImage
+            foodImage
 
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(spacing: 6) {
-                        VegIndicator(isVeg: item.isVeg)
-                        Text(item.name)
-                            .font(GagTypography.titleSmall)
-                            .foregroundStyle(GagColors.onSurface)
-                            .lineLimit(1)
-                        Spacer(minLength: 0)
-                        if item.isPopular {
-                            CraveStateBadge(text: "Popular", tint: GagColors.brandOrange)
-                        }
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 6) {
+                    VegIndicator(isVeg: item.isVeg)
+                    Text(item.name)
+                        .font(GagTypography.titleSmall)
+                        .foregroundStyle(GagColors.onSurface)
+                        .lineLimit(2)
+                    Spacer(minLength: 0)
+                    if item.isPopular {
+                        CraveStateBadge(text: "Popular", tint: GagColors.brandOrange)
                     }
+                }
 
+                if showOutletName && !item.outletName.isEmpty {
+                    Text(item.outletName)
+                        .font(GagTypography.labelSmall)
+                        .foregroundStyle(GagColors.brandOrange)
+                        .lineLimit(1)
+                }
+
+                if !item.description.isEmpty {
                     Text(item.description)
                         .font(GagTypography.bodySmall)
                         .foregroundStyle(GagColors.onSurfaceVariant)
                         .lineLimit(2)
+                }
 
-                    HStack(spacing: 8) {
-                        Text(Formatters.price(item.price))
-                            .font(GagTypography.mono)
-                            .foregroundStyle(GagColors.onSurface)
+                HStack(spacing: 8) {
+                    Text(Formatters.price(item.price))
+                        .font(GagTypography.mono)
+                        .monospacedDigit()
+                        .foregroundStyle(GagColors.onSurface)
+                        .contentTransition(.numericText(value: item.price))
 
-                        if item.rating > 0 {
-                            HStack(spacing: 2) {
-                                Image(systemName: "star.fill")
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(GagColors.amber)
-                                Text(String(format: "%.1f", item.rating))
-                                    .font(GagTypography.labelSmall)
-                                    .foregroundStyle(GagColors.onSurfaceVariant)
-                            }
+                    if item.rating > 0 {
+                        HStack(spacing: 2) {
+                            Image(systemName: "star.fill")
+                                .font(.system(size: 10))
+                                .foregroundStyle(GagColors.amber)
+                            Text(String(format: "%.1f", item.rating))
+                                .font(GagTypography.labelSmall)
+                                .foregroundStyle(GagColors.onSurfaceVariant)
                         }
+                    }
 
+                    if item.prepTimeMinutes > 0 {
                         Text("\(item.prepTimeMinutes) min")
                             .font(GagTypography.labelSmall)
                             .foregroundStyle(GagColors.onSurfaceDim)
+                    }
 
-                        Spacer(minLength: 0)
+                    Spacer(minLength: 0)
 
-                        if let onAddToCart {
-                            Button {
-                                onAddToCart()
-                            } label: {
-                                Image(systemName: "plus")
-                                    .font(.system(size: 16, weight: .bold))
-                                    .foregroundStyle(Color(hex: 0xFFFDF9))
-                                    .frame(width: 32, height: 32)
-                                    .background(GagColors.brandOrange)
-                                    .clipShape(Circle())
-                                    .overlay(Circle().stroke(GagColors.ink, lineWidth: 1.5))
-                                    .frame(minWidth: 44, minHeight: 44)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(!item.isAvailable)
-                            .opacity(item.isAvailable ? 1 : 0.4)
-                            .accessibilityLabel("Add \(item.name) to cart")
-                        }
+                    if let onAddToCart {
+                        CraveAnimatedAddButton(
+                            isAvailable: item.isAvailable,
+                            compact: true,
+                            onAdd: onAddToCart
+                        )
+                        .accessibilityLabel("Add \(item.name) to cart")
                     }
                 }
             }
-            .padding(GagShapes.spacingM)
-            .background(GagColors.surface)
-            .clipShape(GagShapes.cornerRadius(GagShapes.radiusXLarge))
-            .overlay(
-                GagShapes.cornerRadius(GagShapes.radiusXLarge)
-                    .stroke(GagColors.ink, lineWidth: 1.5)
-            )
+        }
+        .padding(GagShapes.spacingM)
+        .background(GagColors.surface)
+        .clipShape(GagShapes.cornerRadius(GagShapes.radiusXLarge))
+        .overlay(
+            GagShapes.cornerRadius(GagShapes.radiusXLarge)
+                .stroke(GagColors.ink, lineWidth: 1.5)
+        )
     }
 
     private var foodImage: some View {
         CraveDishPhotoView(item: item)
-            .frame(width: 76, height: 76)
+            .frame(width: 84, height: 84)
             .clipped()
             .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
             .overlay(
                 GagShapes.cornerRadius(GagShapes.radiusLarge)
-                    .stroke(GagColors.ink, lineWidth: 1)
+                    .stroke(GagColors.ink, lineWidth: 1.25)
             )
     }
 }

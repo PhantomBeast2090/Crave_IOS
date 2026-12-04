@@ -3,10 +3,19 @@ import SwiftUI
 struct OutletDetailView: View {
     let outletId: String
     @Environment(AppState.self) private var appState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @State private var viewModel: OutletDetailViewModel?
     @State private var quickAdd: QuickAddHelper?
     @State private var showHostelAddressSheet = false
-    @State private var selectedCategory: String? = nil
+
+    // In-menu categorization, search, dietary filters, and accordion state.
+    // `collapsedSectionIds` starts empty so ALL categories are OPEN by default.
+    @State private var menuQuery = ""
+    @State private var selectedDiet: OutletDietFilter? = nil
+    @State private var collapsedSectionIds: Set<String> = []
+    @State private var showMenuSheet = false
+    @State private var accordionHapticToken = 0
 
     var body: some View {
         Group {
@@ -54,48 +63,69 @@ struct OutletDetailView: View {
         self.viewModel = vm
         await vm.load()
     }
-    
+
     @ViewBuilder
     private func content(viewModel: OutletDetailViewModel) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: GagShapes.spacingL) {
-                switch viewModel.state {
-                case .idle, .loading:
-                    GagLoadingView(message: "Loading menu…")
-                        .frame(height: 300)
-                    
-                case .loaded(let outlet, let menu):
-                    outletHeader(outlet)
-                    if !outlet.isOpen {
-                        preorderClosedBanner(outlet)
+        ScrollViewReader { proxy in
+            ZStack(alignment: .bottomTrailing) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: GagShapes.spacingL) {
+                        switch viewModel.state {
+                        case .idle, .loading:
+                            CraveDishSkeletonList(count: 4)
+                                .padding(.horizontal, GagShapes.pagePadding)
+
+                        case .loaded(let outlet, let menu):
+                            let sections = OutletMenuCategorizer.sections(
+                                from: menu,
+                                searchQuery: menuQuery,
+                                dietFilter: selectedDiet
+                            )
+                            outletHeader(outlet)
+                            if !outlet.isOpen {
+                                preorderClosedBanner(outlet)
+                                    .padding(.horizontal, GagShapes.pagePadding)
+                            }
+                            orderingModeSection
+                            menuControlsSection(menu: menu, sections: sections)
+                            categorizedMenuSections(sections, allMenuEmpty: menu.isEmpty, outletId: outlet.id)
+                            ReviewsSectionView(
+                                rating: outlet.rating,
+                                totalReviews: outlet.totalReviews,
+                                state: viewModel.reviewsState
+                            )
                             .padding(.horizontal, GagShapes.pagePadding)
+
+                        case .error(let message):
+                            GagErrorView(message: message) {
+                                Task { await viewModel.refresh() }
+                            }
+                            .frame(height: 300)
+                        }
                     }
-                    orderingModeSection
-                    menuSection(menu, outletId: outlet.id)
-                    ReviewsSectionView(
-                        rating: outlet.rating,
-                        totalReviews: outlet.totalReviews,
-                        state: viewModel.reviewsState
+                    .padding(.bottom, 108)
+                }
+                .scrollDismissesKeyboard(.immediately)
+
+                if case .loaded(_, let menu) = viewModel.state {
+                    let sections = OutletMenuCategorizer.sections(
+                        from: menu,
+                        searchQuery: menuQuery,
+                        dietFilter: selectedDiet
                     )
-                    .padding(.horizontal, GagShapes.pagePadding)
-                    
-                case .error(let message):
-                    GagErrorView(message: message) {
-                        Task { await viewModel.refresh() }
+                    if sections.count >= 2 {
+                        floatingMenuJumpButton(sections: sections, proxy: proxy)
+                            .padding(.trailing, GagShapes.pagePadding)
+                            .padding(.bottom, 18)
                     }
-                    .frame(height: 300)
                 }
             }
-            .padding(.bottom, GagShapes.spacingXXL)
         }
-        .background(GagColors.background.ignoresSafeArea())
+        .background(AppTheme.screenBackground.ignoresSafeArea())
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
-        // Hide the floating tab bar on pushed detail (see FoodDetailView).
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
-            // Cart must stay reachable from pushed screens (the tab bar is
-            // hidden here), otherwise users can only reach it via Home.
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink {
                     CartView()
@@ -109,9 +139,367 @@ struct OutletDetailView: View {
             }
         }
     }
-    
-    /// Delivery / pickup choice below the outlet header. Mirrors Android's
-    /// `OutletDetailScreen` placement (section 2.5, before the category nav).
+
+    // MARK: - Floating Menu Jump Button & Sheet
+
+    private func floatingMenuJumpButton(sections: [OutletMenuSection], proxy: ScrollViewProxy) -> some View {
+        Button {
+            showMenuSheet = true
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "fork.knife")
+                    .font(.system(size: 13, weight: .bold))
+                Text("Menu")
+                    .font(GagTypography.labelLarge)
+            }
+            .foregroundStyle(Color(hex: 0xFFFDF9))
+            .padding(.horizontal, 16)
+            .frame(minHeight: 46)
+            .background(GagColors.inkFixed)
+            .clipShape(Capsule())
+            .overlay(Capsule().stroke(GagColors.brandOrange, lineWidth: 1.5))
+            .shadow(color: .black.opacity(0.28), radius: 8, x: 0, y: 4)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Jump to menu category")
+        .accessibilityIdentifier("outletMenuJumpButton")
+        .sheet(isPresented: $showMenuSheet) {
+            OutletMenuIndexSheet(sections: sections) { section in
+                collapsedSectionIds.remove(section.id)
+                showMenuSheet = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                    if reduceMotion {
+                        proxy.scrollTo(section.id, anchor: .top)
+                    } else {
+                        withAnimation(.easeInOut(duration: 0.28)) {
+                            proxy.scrollTo(section.id, anchor: .top)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - In-Menu Search & Dietary Controls
+
+    private func menuControlsSection(menu: [FoodItem], sections: [OutletMenuSection]) -> some View {
+        let showEgg = OutletMenuCategorizer.hasEggItems(in: menu)
+        let placeholder = OutletMenuCategorizer.samplePlaceholderTerm(from: menu)
+        let hasActiveFilters = !menuQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || selectedDiet != nil
+        let allCollapsed = !sections.isEmpty && sections.allSatisfy { collapsedSectionIds.contains($0.id) }
+
+        return VStack(alignment: .leading, spacing: GagShapes.spacingS) {
+            // In-outlet dish search bar
+            HStack(spacing: GagShapes.spacingS) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(GagColors.onSurfaceVariant)
+
+                TextField(placeholder, text: $menuQuery)
+                    .font(GagTypography.bodyMedium)
+                    .foregroundStyle(GagColors.onSurface)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .accessibilityIdentifier("outletMenuSearchField")
+
+                if !menuQuery.isEmpty {
+                    Button {
+                        menuQuery = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 16))
+                            .foregroundStyle(GagColors.onSurfaceDim)
+                            .frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear menu search")
+                }
+            }
+            .padding(.leading, GagShapes.spacingM)
+            .padding(.trailing, menuQuery.isEmpty ? GagShapes.spacingM : 2)
+            .frame(height: 46)
+            .background(GagColors.surface)
+            .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
+            .overlay(
+                GagShapes.cornerRadius(GagShapes.radiusLarge)
+                    .stroke(GagColors.ink, lineWidth: 1.5)
+            )
+            .padding(.horizontal, GagShapes.pagePadding)
+
+            // Diet pills (Veg / Egg / Non-Veg) + Clear + Expand/Collapse All
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: GagShapes.spacingS) {
+                    if hasActiveFilters {
+                        dietControlChip(
+                            label: "Clear",
+                            isSelected: false,
+                            systemImage: "xmark"
+                        ) {
+                            menuQuery = ""
+                            selectedDiet = nil
+                        }
+                    }
+
+                    dietPill(.veg)
+                    if showEgg {
+                        dietPill(.egg)
+                    }
+                    dietPill(.nonVeg)
+
+                    if sections.count >= 2 {
+                        dietControlChip(
+                            label: allCollapsed ? "Expand all" : "Collapse all",
+                            isSelected: false,
+                            systemImage: allCollapsed ? "chevron.down.circle" : "chevron.up.circle"
+                        ) {
+                            toggleAllSections(sections, collapse: !allCollapsed)
+                        }
+                    }
+                }
+                .padding(.horizontal, GagShapes.pagePadding)
+            }
+        }
+    }
+
+    private func dietPill(_ filter: OutletDietFilter) -> some View {
+        let isSelected = selectedDiet == filter
+        return Button {
+            selectedDiet = isSelected ? nil : filter
+        } label: {
+            HStack(spacing: 6) {
+                switch filter {
+                case .veg:
+                    VegIndicator(isVeg: true, size: 12)
+                case .nonVeg:
+                    VegIndicator(isVeg: false, size: 12)
+                case .egg:
+                    Image(systemName: "oval.fill")
+                        .font(.system(size: 10))
+                        .foregroundStyle(GagColors.amber)
+                }
+                Text(filter.label)
+                    .font(GagTypography.labelMedium)
+                    .lineLimit(1)
+            }
+            .foregroundStyle(isSelected ? Color(hex: 0xFFFDF9) : GagColors.onSurface)
+            .padding(.horizontal, GagShapes.spacingM)
+            .frame(height: 34)
+            .background(isSelected ? GagColors.brandOrange : GagColors.surface)
+            .clipShape(Capsule())
+            .overlay(Capsule().stroke(GagColors.ink, lineWidth: isSelected ? 1.5 : 1))
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func dietControlChip(
+        label: String,
+        isSelected: Bool,
+        systemImage: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 11, weight: .bold))
+                Text(label)
+                    .font(GagTypography.labelMedium)
+                    .lineLimit(1)
+            }
+            .foregroundStyle(isSelected ? Color(hex: 0xFFFDF9) : GagColors.onSurface)
+            .padding(.horizontal, GagShapes.spacingM)
+            .frame(height: 34)
+            .background(isSelected ? GagColors.brandOrange : GagColors.surface)
+            .clipShape(Capsule())
+            .overlay(Capsule().stroke(GagColors.outline, lineWidth: 1))
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Collapsible Categorized Menu Sections
+
+    @ViewBuilder
+    private func categorizedMenuSections(
+        _ sections: [OutletMenuSection],
+        allMenuEmpty: Bool,
+        outletId: String
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let addError = quickAdd?.errorMessage {
+                Text(addError)
+                    .font(GagTypography.labelMedium)
+                    .foregroundStyle(GagColors.error)
+                    .padding(.horizontal, GagShapes.pagePadding)
+                    .padding(.bottom, GagShapes.spacingS)
+            }
+
+            if sections.isEmpty {
+                VStack(spacing: GagShapes.spacingM) {
+                    GagEmptyView(
+                        icon: "fork.knife",
+                        title: allMenuEmpty ? "No items available" : "No matching dishes",
+                        message: allMenuEmpty
+                            ? "This outlet doesn't have any active dishes right now."
+                            : "Try clearing your dietary filter or search query."
+                    )
+                    if !allMenuEmpty {
+                        Button("Reset menu filters") {
+                            menuQuery = ""
+                            selectedDiet = nil
+                        }
+                        .font(GagTypography.labelLarge)
+                        .foregroundStyle(Color(hex: 0xFFFDF9))
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 44)
+                        .background(GagColors.brandOrange)
+                        .clipShape(Capsule())
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, GagShapes.pagePadding)
+                .padding(.vertical, GagShapes.spacingL)
+            } else {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
+                        let isExpanded = !collapsedSectionIds.contains(section.id)
+
+                        VStack(alignment: .leading, spacing: 0) {
+                            // Unmistakable Swiggy/Zomato-style section divider gutter
+                            if index > 0 {
+                                Rectangle()
+                                    .fill(colorScheme == .dark ? GagColors.surfaceVariant.opacity(0.6) : GagColors.surfaceVariant)
+                                    .frame(height: 8)
+                                    .overlay(alignment: .top) {
+                                        Rectangle().fill(GagColors.outline).frame(height: 1)
+                                    }
+                                    .overlay(alignment: .bottom) {
+                                        Rectangle().fill(GagColors.outline).frame(height: 1)
+                                    }
+                            } else {
+                                Divider().overlay(GagColors.outline)
+                            }
+
+                            accordionHeader(section: section, isExpanded: isExpanded)
+
+                            if isExpanded {
+                                LazyVStack(spacing: GagShapes.spacingM) {
+                                    ForEach(section.items) { item in
+                                        NavigationLink {
+                                            FoodDetailView(foodId: item.id, outletId: outletId)
+                                        } label: {
+                                            FoodItemCard(item: item, onAddToCart: { quickAdd?.quickAdd(item) })
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityIdentifier("foodCard")
+                                        .padding(.horizontal, GagShapes.pagePadding)
+                                    }
+                                }
+                                .padding(.top, 4)
+                                .padding(.bottom, GagShapes.spacingL)
+                            }
+                        }
+                        .id(section.id)
+                    }
+                }
+            }
+        }
+    }
+
+    private func accordionHeader(section: OutletMenuSection, isExpanded: Bool) -> some View {
+        Button {
+            toggleSection(section.id)
+        } label: {
+            HStack(spacing: GagShapes.spacingM) {
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(isExpanded ? GagColors.brandOrange : GagColors.outline)
+                    .frame(width: 4, height: 24)
+
+                HStack(spacing: 8) {
+                    Text(section.title)
+                        .font(GagTypography.titleLarge)
+                        .foregroundStyle(GagColors.onSurface)
+                        .multilineTextAlignment(.leading)
+
+                    Text("\(section.count)")
+                        .font(GagTypography.eyebrow)
+                        .foregroundStyle(isExpanded ? GagColors.inkFixed : GagColors.onSurfaceVariant)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(isExpanded ? GagColors.craveSun : GagColors.surfaceVariant)
+                        .clipShape(Capsule())
+                        .overlay(
+                            Capsule()
+                                .stroke(isExpanded ? GagColors.inkFixed : GagColors.outline, lineWidth: 1)
+                        )
+                }
+
+                Spacer(minLength: 8)
+
+                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(GagColors.onSurface)
+                    .frame(width: 30, height: 30)
+                    .background(GagColors.surface)
+                    .clipShape(Circle())
+                    .overlay(Circle().stroke(GagColors.ink, lineWidth: 1.25))
+            }
+            .padding(.horizontal, GagShapes.pagePadding)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
+            .background(GagColors.surface.opacity(isExpanded ? 0.55 : 0.92))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(CraveTactileButtonStyle(pressedScale: 0.99))
+        .sensoryFeedback(.selection, trigger: accordionHapticToken)
+        .accessibilityLabel("\(section.title), \(section.count) items")
+        .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+        .accessibilityHint("Double-tap to \(isExpanded ? "collapse" : "expand") category")
+        .accessibilityIdentifier("outletCategoryHeader_\(section.id)")
+    }
+
+    private func toggleSection(_ sectionId: String) {
+        accordionHapticToken += 1
+        let update = {
+            if collapsedSectionIds.contains(sectionId) {
+                collapsedSectionIds.remove(sectionId)
+            } else {
+                collapsedSectionIds.insert(sectionId)
+            }
+        }
+        if reduceMotion {
+            update()
+        } else {
+            withAnimation(.easeInOut(duration: 0.22)) {
+                update()
+            }
+        }
+    }
+
+    private func toggleAllSections(_ sections: [OutletMenuSection], collapse: Bool) {
+        let update = {
+            if collapse {
+                collapsedSectionIds = Set(sections.map(\.id))
+            } else {
+                collapsedSectionIds.removeAll()
+            }
+        }
+        if reduceMotion {
+            update()
+        } else {
+            withAnimation(.easeInOut(duration: 0.22)) {
+                update()
+            }
+        }
+    }
+
+    // MARK: - Outlet Header & Ordering Mode
+
+    /// Delivery / pickup choice below the outlet header.
     private var orderingModeSection: some View {
         VStack(spacing: GagShapes.spacingS) {
             DeliveryModeSelector(mode: appState.orderingModeStore.mode) { mode in
@@ -142,22 +530,23 @@ struct OutletDetailView: View {
                             case .success(let image):
                                 image.resizable().scaledToFill()
                             default:
-                                headerPlaceholder
+                                headerFallbackPhoto(for: outlet)
                             }
                         }
                     } else {
-                        headerPlaceholder
+                        headerFallbackPhoto(for: outlet)
                     }
                 }
-                .frame(height: 190)
+                .craveScrollParallax(magnitude: 18)
+                .frame(height: 204)
                 .clipped()
 
                 LinearGradient(
-                    colors: [.clear, Color.black.opacity(0.75)],
-                    startPoint: .center,
+                    colors: [Color.black.opacity(0.15), Color.black.opacity(0.45), Color.black.opacity(0.84)],
+                    startPoint: .top,
                     endPoint: .bottom
                 )
-                .frame(height: 190)
+                .frame(height: 204)
 
                 VStack(alignment: .leading, spacing: GagShapes.spacingS) {
                     HStack {
@@ -226,99 +615,70 @@ struct OutletDetailView: View {
             }
         }
     }
-    
-    private var headerPlaceholder: some View {
-        ZStack {
-            AppTheme.brandGradient
-            Image(systemName: "storefront")
-                .font(.system(size: 60))
-                .foregroundStyle(.white.opacity(0.3))
-        }
-    }
-    
-    private func menuSection(_ menu: [FoodItem], outletId: String) -> some View {
-        let categories = Array(Set(menu.map(\.category).filter { !$0.isEmpty })).sorted()
-        let filteredMenu = selectedCategory == nil ? menu : menu.filter { $0.category == selectedCategory }
-        let popular = selectedCategory == nil ? filteredMenu.filter(\.isPopular) : []
-        let showPopularSplit = selectedCategory == nil && !popular.isEmpty
 
-        return VStack(alignment: .leading, spacing: GagShapes.spacingM) {
-            if !categories.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: GagShapes.spacingS) {
-                        outletCategoryChip(title: "All", isSelected: selectedCategory == nil) {
-                            selectedCategory = nil
-                        }
-                        ForEach(categories, id: \.self) { category in
-                            outletCategoryChip(title: category, isSelected: selectedCategory == category) {
-                                selectedCategory = category
+    private func headerFallbackPhoto(for outlet: Outlet) -> some View {
+        let fallbackCat = outlet.categories.first ?? outlet.name
+        return Image(DishPhotoCatalog.assetName(forCategory: fallbackCat))
+            .resizable()
+            .scaledToFill()
+    }
+}
+
+// MARK: - Bottom-Sheet Menu Category Index
+
+private struct OutletMenuIndexSheet: View {
+    let sections: [OutletMenuSection]
+    let onSelect: (OutletMenuSection) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
+                        Button {
+                            onSelect(section)
+                        } label: {
+                            HStack(spacing: GagShapes.spacingM) {
+                                Text(section.title)
+                                    .font(GagTypography.bodyLarge)
+                                    .fontWeight(.semibold)
+                                    .foregroundStyle(GagColors.onSurface)
+                                    .multilineTextAlignment(.leading)
+
+                                Spacer(minLength: 8)
+
+                                Text("\(section.count)")
+                                    .font(GagTypography.mono)
+                                    .foregroundStyle(GagColors.brandOrange)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 4)
+                                    .background(GagColors.surfaceVariant)
+                                    .clipShape(Capsule())
                             }
+                            .padding(.vertical, 14)
+                            .frame(minHeight: 50)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        if index < sections.count - 1 {
+                            Divider().overlay(GagColors.outline)
                         }
                     }
-                    .padding(.horizontal, GagShapes.pagePadding)
+                }
+                .padding(.horizontal, GagShapes.spacingL)
+            }
+            .background(AppTheme.screenBackground)
+            .navigationTitle("Menu Categories")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Close") { dismiss() }
                 }
             }
-
-            if let addError = quickAdd?.errorMessage {
-                Text(addError)
-                    .font(GagTypography.labelMedium)
-                    .foregroundStyle(GagColors.error)
-                    .padding(.horizontal, GagShapes.pagePadding)
-            }
-
-            if filteredMenu.isEmpty {
-                GagEmptyView(
-                    icon: "fork.knife",
-                    title: "No items available",
-                    message: "This outlet doesn't have any matching items right now."
-                )
-                .padding(.horizontal, GagShapes.pagePadding)
-            } else if showPopularSplit {
-                CraveHeading(eyebrow: "MOST ORDERED", title: "Popular choices")
-                    .padding(.horizontal, GagShapes.pagePadding)
-                menuCardsList(popular, outletId: outletId)
-
-                CraveHeading(eyebrow: "ALL DISHES", title: "Full menu")
-                    .padding(.horizontal, GagShapes.pagePadding)
-                    .padding(.top, GagShapes.spacingS)
-                menuCardsList(filteredMenu, outletId: outletId)
-            } else {
-                CraveHeading(eyebrow: "MENU", title: selectedCategory ?? "Menu")
-                    .padding(.horizontal, GagShapes.pagePadding)
-                menuCardsList(filteredMenu, outletId: outletId)
-            }
         }
-    }
-
-    private func outletCategoryChip(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(GagTypography.labelMedium)
-                .foregroundStyle(isSelected ? Color(hex: 0xFFFDF9) : GagColors.onSurface)
-                .padding(.horizontal, GagShapes.spacingM)
-                .frame(height: 34)
-                .background(isSelected ? GagColors.brandOrange : GagColors.surface)
-                .clipShape(Capsule())
-                .overlay(Capsule().stroke(GagColors.ink, lineWidth: isSelected ? 1.5 : 1))
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    private func menuCardsList(_ items: [FoodItem], outletId: String) -> some View {
-        LazyVStack(spacing: GagShapes.spacingM) {
-            ForEach(items) { item in
-                NavigationLink {
-                    FoodDetailView(foodId: item.id, outletId: outletId)
-                } label: {
-                    FoodItemCard(item: item, onAddToCart: { quickAdd?.quickAdd(item) })
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("foodCard")
-                .padding(.horizontal, GagShapes.pagePadding)
-            }
-        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }

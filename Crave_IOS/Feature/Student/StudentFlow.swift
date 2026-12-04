@@ -8,6 +8,7 @@ import SwiftUI
 struct StudentFlow: View {
     @Environment(AppState.self) private var appState
     @State private var selection = 0
+    @State private var cartBadgeCount = 0
     @State private var deepLinkSheet: DeepLinkRoute?
 
     var body: some View {
@@ -26,6 +27,7 @@ struct StudentFlow: View {
 
             NavigationStack { CartView() }
                 .tabItem { Label("Cart", systemImage: "cart") }
+                .badge(cartBadgeCount)
                 .tag(3)
 
             NavigationStack { ProfileView() }
@@ -33,6 +35,12 @@ struct StudentFlow: View {
                 .tag(4)
         }
         .tint(GagColors.brandOrange)
+        .sensoryFeedback(.selection, trigger: selection)
+        .task {
+            for await cart in appState.repository.cart.observeCart() {
+                cartBadgeCount = cart?.totalItems ?? 0
+            }
+        }
         .onAppear { routePendingDeepLink() }
         .onChange(of: appState.pendingDeepLink) { _, _ in
             routePendingDeepLink()
