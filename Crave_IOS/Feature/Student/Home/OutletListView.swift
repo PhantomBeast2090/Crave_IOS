@@ -74,12 +74,11 @@ struct OutletListView: View {
                     .accessibilityIdentifier("outletListSearchField")
             }
             .padding(.horizontal, GagShapes.spacingM)
-            .frame(height: 46)
-            .background(GagColors.surface)
-            .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
-            .overlay(
-                GagShapes.cornerRadius(GagShapes.radiusLarge)
-                    .stroke(GagColors.ink, lineWidth: 1.5)
+            .frame(height: 48)
+            .craveSurface(
+                level: .level2,
+                radius: GagShapes.radiusButton,
+                fill: GagColors.surfaceElevated
             )
 
             HStack {
@@ -103,9 +102,11 @@ struct OutletListView: View {
                     .foregroundStyle(openOnly ? Color(hex: 0xFFFDF9) : GagColors.onSurface)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 34)
-                    .background(openOnly ? GagColors.brandOrange : GagColors.surface)
-                    .clipShape(Capsule())
-                    .overlay(Capsule().stroke(GagColors.ink, lineWidth: 1.5))
+                    .craveSurface(
+                        level: openOnly ? .level2 : .level1,
+                        radius: 999,
+                        fill: openOnly ? GagColors.brandOrange : GagColors.surfaceElevated
+                    )
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
@@ -140,10 +141,10 @@ struct OutletListView: View {
                     }
                 }
                 .frame(width: 82, height: 82)
-                .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
+                .clipShape(GagShapes.cornerRadius(GagShapes.radiusButton))
                 .overlay(
-                    GagShapes.cornerRadius(GagShapes.radiusLarge)
-                        .stroke(GagColors.ink, lineWidth: 1.5)
+                    GagShapes.cornerRadius(GagShapes.radiusButton)
+                        .stroke(GagColors.cardBorder, lineWidth: 1.25)
                 )
 
                 VStack(alignment: .leading, spacing: 6) {

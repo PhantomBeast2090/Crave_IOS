@@ -89,8 +89,10 @@ struct HomeView: View {
         .sheet(isPresented: $showCheckout) {
             if let liveCart {
                 CheckoutView(cart: liveCart)
+                    .presentationCornerRadius(GagShapes.radiusSheet)
             } else {
                 NavigationStack { CartView() }
+                    .presentationCornerRadius(GagShapes.radiusSheet)
             }
         }
         .safeAreaInset(edge: .bottom) {
@@ -115,6 +117,11 @@ struct HomeView: View {
                 appState.orderingModeStore.setHostelAddress(address)
             }
         }
+        .cravePostAddUpsellSheet {
+            showCheckout = false
+            // Navigate to Checkout/Cart directly after post-add review.
+            showCheckout = true
+        }
     }
 
     // MARK: - Badges & Setup
@@ -125,9 +132,11 @@ struct HomeView: View {
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(GagColors.onSurface)
                 .frame(width: 40, height: 40)
-                .background(GagColors.surface)
-                .clipShape(Circle())
-                .overlay(Circle().stroke(GagColors.ink, lineWidth: 1.5))
+                .craveSurface(
+                    level: .level1,
+                    radius: 20,
+                    fill: GagColors.surfaceElevated
+                )
 
             if count > 0 {
                 Text(count > 99 ? "99+" : "\(count)")
@@ -164,12 +173,29 @@ struct HomeView: View {
     }
 
     private func setupViewModel() async {
-        guard viewModel == nil else { return }
         if quickAdd == nil {
-            quickAdd = QuickAddHelper(repository: appState.repository.cart)
+            quickAdd = QuickAddHelper(
+                repository: appState.repository.cart,
+                intelligence: appState.repository.cartIntelligence,
+                onItemAdded: { item, cart in
+                    Task {
+                        await appState.postAddUpsell.triggerIfEligible(
+                            addedItem: item,
+                            cart: cart,
+                            intelligence: appState.repository.cartIntelligence
+                        )
+                    }
+                }
+            )
         }
-        let vm = HomeViewModel(repository: appState.repository)
-        self.viewModel = vm
+        let vm: HomeViewModel
+        if let existing = viewModel {
+            vm = existing
+        } else {
+            let created = HomeViewModel(repository: appState.repository)
+            self.viewModel = created
+            vm = created
+        }
         await vm.load()
         await refreshBadges()
         withAnimation(CraveMotion.resolveGentle(CraveMotion.heroEntrance, reduceMotion: reduceMotion)) {
@@ -249,7 +275,7 @@ struct HomeView: View {
                 .padding(.bottom, GagShapes.spacingXXL)
             }
             .onScrollGeometryChange(for: Bool.self) { geo in
-                (geo.contentOffset.y + geo.contentInsets.top) > 130
+                (geo.contentOffset.y + geo.contentInsets.top) > 210
             } action: { _, isScrolledPastHeader in
                 withAnimation(CraveMotion.resolveGentle(CraveMotion.press, reduceMotion: reduceMotion)) {
                     showStickySearch = isScrolledPastHeader
@@ -321,7 +347,7 @@ struct HomeView: View {
 
                 Spacer(minLength: 6)
 
-                RotatingStarburstBadge(label: isNight ? "NIGHT\nOPEN" : "LIVE\nQUAD", size: 42)
+                RotatingStarburstBadge(label: isNight ? "NIGHT\nOPEN" : "LIVE\nQUAD", size: 46)
             }
             .padding(.horizontal, GagShapes.pagePadding)
         }
@@ -355,44 +381,38 @@ struct HomeView: View {
                     Spacer()
                 }
                 .padding(.horizontal, GagShapes.spacingM)
-                .frame(height: 48)
-                .background(GagColors.surface)
-                .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
-                .overlay(
-                    GagShapes.cornerRadius(GagShapes.radiusLarge)
-                        .stroke(GagColors.ink, lineWidth: 1.5)
+                .frame(height: 50)
+                .craveSurface(
+                    level: .level2,
+                    radius: GagShapes.radiusButton,
+                    fill: GagColors.surfaceElevated
                 )
             }
             .buttonStyle(CraveTactileButtonStyle(pressedScale: 0.98))
             .accessibilityIdentifier("homeSearchField")
 
-            vegQuickToggleButton
+            vegQuickToggleButton()
         }
     }
 
-    private var vegQuickToggleButton: some View {
+    private func vegQuickToggleButton(height: CGFloat = 50) -> some View {
         Button {
             withAnimation(CraveMotion.resolveGentle(CraveMotion.press, reduceMotion: reduceMotion)) {
                 vegOnly.toggle()
             }
         } label: {
-            VStack(spacing: 3) {
-                HStack(spacing: 4) {
-                    VegIndicator(isVeg: true, size: 11)
-                    Text("VEG")
-                        .font(GagTypography.eyebrow)
-                        .foregroundStyle(vegOnly ? Color(hex: 0xFFFDF9) : GagColors.onSurface)
-                }
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(vegOnly ? GagColors.craveChartreuse : GagColors.surfaceVariant)
-                    .frame(width: 30, height: 6)
+            HStack(spacing: 5) {
+                VegIndicator(isVeg: true, size: 12)
+                Text("VEG")
+                    .font(GagTypography.eyebrow)
+                    .foregroundStyle(vegOnly ? Color(hex: 0xFFFDF9) : GagColors.onSurface)
             }
-            .frame(width: 60, height: 48)
-            .background(vegOnly ? GagColors.vegGreen : GagColors.surface)
-            .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
-            .overlay(
-                GagShapes.cornerRadius(GagShapes.radiusLarge)
-                    .stroke(GagColors.ink, lineWidth: 1.5)
+            .padding(.horizontal, 10)
+            .frame(height: height)
+            .craveSurface(
+                level: vegOnly ? .level2 : .level1,
+                radius: GagShapes.radiusButton,
+                fill: vegOnly ? GagColors.vegGreen : GagColors.surfaceElevated
             )
         }
         .buttonStyle(CraveTactileButtonStyle())
@@ -417,16 +437,15 @@ struct HomeView: View {
                 }
                 .padding(.horizontal, GagShapes.spacingM)
                 .frame(height: 44)
-                .background(GagColors.surface)
-                .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
-                .overlay(
-                    GagShapes.cornerRadius(GagShapes.radiusLarge)
-                        .stroke(GagColors.ink, lineWidth: 1.5)
+                .craveSurface(
+                    level: .level1,
+                    radius: GagShapes.radiusButton,
+                    fill: GagColors.surfaceElevated
                 )
             }
             .buttonStyle(.plain)
 
-            vegQuickToggleButton
+            vegQuickToggleButton(height: 44)
 
             NavigationLink {
                 CartView()
@@ -436,11 +455,21 @@ struct HomeView: View {
             .buttonStyle(CraveTactileButtonStyle())
         }
         .padding(.horizontal, GagShapes.pagePadding)
-        .padding(.vertical, 8)
-        .background(GagColors.background.opacity(0.96))
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(GagColors.outline).frame(height: 1)
+        .padding(.top, 6)
+        .padding(.bottom, 10)
+        .background {
+            ZStack {
+                Rectangle().fill(.ultraThinMaterial)
+                Rectangle().fill(GagColors.background.opacity(colorScheme == .dark ? 0.78 : 0.84))
+            }
+            .ignoresSafeArea(edges: .top)
         }
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(GagColors.cardBorder)
+                .frame(height: 1.25)
+        }
+        .craveElevation(.level2)
     }
 
     // MARK: - Ordering Mode & Active Order
@@ -546,7 +575,7 @@ struct HomeView: View {
                     .frame(minHeight: 36)
                     .background(GagColors.craveAqua)
                     .clipShape(Capsule())
-                    .overlay(Capsule().stroke(GagColors.inkFixed, lineWidth: 1.5))
+                    .craveElevation(.level1, tint: GagColors.craveAqua)
                     .buttonStyle(CraveTactileButtonStyle())
                     .accessibilityIdentifier("openQuadMapButton")
 
@@ -638,14 +667,17 @@ struct HomeView: View {
                     ],
                     spacing: GagShapes.spacingM
                 ) {
-                    ForEach(items) { item in
-                        NavigationLink {
-                            FoodDetailView(foodId: item.id, outletId: item.outletId)
-                        } label: {
-                            CraveSignatureDishGridCard(item: item) {
-                                quickAdd?.quickAdd(item)
+                        ForEach(items) { item in
+                            NavigationLink {
+                                FoodDetailView(foodId: item.id, outletId: item.outletId)
+                            } label: {
+                                CraveSignatureDishGridCard(
+                                    item: item,
+                                    cartQuantity: quickAdd?.quantity(for: item.id) ?? 0,
+                                    onAdd: { quickAdd?.quickAdd(item) },
+                                    onDecrement: { quickAdd?.decrement(item) }
+                                )
                             }
-                        }
                         .buttonStyle(CraveTactileButtonStyle(pressedScale: 0.98))
                         .accessibilityIdentifier("homePopularFoodCard")
                     }

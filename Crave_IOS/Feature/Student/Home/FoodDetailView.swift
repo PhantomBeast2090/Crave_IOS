@@ -140,10 +140,11 @@ struct FoodDetailView: View {
                     .foregroundStyle(item.isFavorite ? GagColors.error : GagColors.inkFixed)
                     .symbolEffect(.bounce, value: viewModel.favoriteToken)
                     .frame(width: 44, height: 44)
-                    .background(GagColors.paper)
-                    .clipShape(Circle())
-                    .overlay(Circle().stroke(GagColors.inkFixed, lineWidth: 1.5))
-                    .shadow(color: .black.opacity(0.22), radius: 6, x: 0, y: 3)
+                    .craveSurface(
+                        level: .level2,
+                        radius: 22,
+                        fill: GagColors.surfaceElevated
+                    )
                     .padding(GagShapes.spacingM)
             }
             .buttonStyle(CraveTactileButtonStyle())
@@ -299,12 +300,7 @@ struct FoodDetailView: View {
             }
             .padding(.horizontal, GagShapes.spacingL)
             .padding(.vertical, GagShapes.spacingM)
-            .background(GagColors.surface)
-            .overlay(alignment: .top) {
-                Rectangle()
-                    .fill(GagColors.ink)
-                    .frame(height: 1.5)
-            }
+            .craveFloatingMaterial(radius: 0)
         }
     }
 
@@ -384,11 +380,12 @@ struct OptionChip: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, GagShapes.spacingM)
             .padding(.horizontal, GagShapes.spacingM)
-            .background(isSelected ? GagColors.brandOrangeContainer : GagColors.surface)
-            .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
-            .overlay(
-                GagShapes.cornerRadius(GagShapes.radiusMedium)
-                    .stroke(isSelected ? GagColors.ink : GagColors.outline, lineWidth: isSelected ? 2 : 1)
+            .craveSurface(
+                level: isSelected ? .level2 : .level1,
+                radius: GagShapes.radiusButton,
+                fill: isSelected ? GagColors.brandOrangeContainer : GagColors.surfacePrimary,
+                borderColor: isSelected ? GagColors.brandOrange : GagColors.cardBorder,
+                borderWidth: isSelected ? 2.0 : 1.5
             )
         }
         .buttonStyle(.plain)

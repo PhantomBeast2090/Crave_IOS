@@ -34,7 +34,12 @@ struct FavoritesView: View {
                             NavigationLink {
                                 FoodDetailView(foodId: item.id, outletId: item.outletId)
                             } label: {
-                                FoodItemCard(item: item, onAddToCart: { quickAdd?.quickAdd(item) })
+                                FoodItemCard(
+                                    item: item,
+                                    cartQuantity: quickAdd?.quantity(for: item.id) ?? 0,
+                                    onAddToCart: { quickAdd?.quickAdd(item) },
+                                    onDecrementFromCart: { quickAdd?.decrement(item) }
+                                )
                             }
                             .buttonStyle(.plain)
                         }

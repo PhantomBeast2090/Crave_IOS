@@ -127,9 +127,9 @@ struct CraveHomeCampaignCarousel: View {
                     .tag(featuredItem == nil ? 1 : 2)
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
-            .frame(height: 186)
+            .frame(height: 204)
 
-            // Crisp Paper+Ink pill dot indicator
+            // Crisp Soft-Depth pill dot indicator
             HStack(spacing: 6) {
                 ForEach(0..<slideCount, id: \.self) { idx in
                     let isActive = selectedSlide == idx
@@ -145,40 +145,35 @@ struct CraveHomeCampaignCarousel: View {
     private var timeOfDayCampaignSlide: some View {
         let slot = HomeCampaignSlot.current()
         let isNight = colorScheme == .dark
-        let bg = isNight ? GagColors.marketSunset : GagColors.inkFixed
         let accent = isNight ? GagColors.craveSun : GagColors.craveChartreuse
 
         return Button(action: onExploreTap) {
-            ZStack(alignment: .trailing) {
-                RoundedRectangle(cornerRadius: GagShapes.radiusXXLarge, style: .continuous)
+            // Part 7 Spatial Layering: circular signature food plate rises above
+            // the top boundary of the campaign panel without clipping.
+            ZStack(alignment: .bottomLeading) {
+                RoundedRectangle(cornerRadius: GagShapes.radiusLargeCard, style: .continuous)
                     .fill(
                         LinearGradient(
                             colors: isNight
-                                ? [Color(hex: 0x2D1622), Color(hex: 0x161114)]
-                                : [GagColors.inkFixed, Color(hex: 0x2A231E)],
+                                ? [Color(hex: 0x2F1723), Color(hex: 0x161114)]
+                                : [Color(hex: 0x241E1A), Color(hex: 0x151210)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
                     )
-
-                // Warm glow accent behind floating dish photography
-                Circle()
-                    .fill(GagColors.brandOrange.opacity(0.32))
-                    .frame(width: 150, height: 150)
-                    .offset(x: 24, y: 12)
-
-                // Layered circular dish showcase
-                CraveDishPhotoView(
-                    imageUrl: nil,
-                    dishName: slot.showcaseDishName,
-                    category: slot.showcaseCategory,
-                    isVeg: slot != .lunch && slot != .night
-                )
-                .frame(width: 126, height: 126)
-                .clipShape(Circle())
-                .overlay(Circle().stroke(accent, lineWidth: 2.5))
-                .shadow(color: .black.opacity(0.42), radius: 10, x: -2, y: 6)
-                .padding(.trailing, 14)
+                    .frame(height: 178)
+                    .overlay(alignment: .trailing) {
+                        Circle()
+                            .fill(accent.opacity(0.18))
+                            .frame(width: 148, height: 148)
+                            .offset(x: 20, y: 12)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: GagShapes.radiusLargeCard, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: GagShapes.radiusLargeCard, style: .continuous)
+                            .strokeBorder(GagColors.cardBorder, lineWidth: 1.5)
+                    )
+                    .craveElevation(.level2)
 
                 HStack {
                     VStack(alignment: .leading, spacing: 6) {
@@ -187,7 +182,7 @@ struct CraveHomeCampaignCarousel: View {
                             if openStallCount > 0 {
                                 Text("\(openStallCount)/\(max(openStallCount, totalOutletCount)) OPEN")
                                     .font(GagTypography.eyebrow)
-                                    .foregroundStyle(Color(hex: 0xFFFDF9).opacity(0.82))
+                                    .foregroundStyle(Color(hex: 0xFFFDF9).opacity(0.84))
                             }
                         }
 
@@ -205,25 +200,45 @@ struct CraveHomeCampaignCarousel: View {
                             Image(systemName: "arrow.right")
                                 .font(.system(size: 11, weight: .bold))
                         }
-                        .foregroundStyle(GagColors.inkFixed)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
+                        .foregroundStyle(Color(hex: 0xFFFDF9))
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 8)
                         .background(GagColors.brandOrange)
                         .clipShape(Capsule())
-                        .overlay(Capsule().stroke(Color(hex: 0xFFFDF9).opacity(0.8), lineWidth: 1))
+                        .craveElevation(.level2, tint: GagColors.brandOrange)
                     }
-                    .frame(maxWidth: 205, alignment: .leading)
-                    .padding(GagShapes.spacingL)
+                    .frame(maxWidth: 208, alignment: .leading)
+                    .frame(height: 146)
+                    .padding(.leading, GagShapes.spacingL)
+                    .padding(.bottom, GagShapes.spacingM)
 
                     Spacer(minLength: 0)
                 }
+
+                // Overlapping boundary-breaking circular plate
+                HStack {
+                    Spacer(minLength: 0)
+                    ZStack {
+                        Circle()
+                            .fill(accent.opacity(0.32))
+                            .frame(width: 144, height: 144)
+
+                        CraveDishPhotoView(
+                            imageUrl: nil,
+                            dishName: slot.showcaseDishName,
+                            category: slot.showcaseCategory,
+                            isVeg: slot != .lunch && slot != .night
+                        )
+                        .frame(width: 132, height: 132)
+                        .clipShape(Circle())
+                        .overlay(Circle().strokeBorder(accent, lineWidth: 2.5))
+                        .shadow(color: .black.opacity(0.38), radius: 14, x: 0, y: 8)
+                    }
+                    .padding(.trailing, 14)
+                    .padding(.bottom, 34)
+                }
             }
-            .frame(height: 184)
-            .clipShape(GagShapes.cornerRadius(GagShapes.radiusXXLarge))
-            .overlay(
-                GagShapes.cornerRadius(GagShapes.radiusXXLarge)
-                    .stroke(bg == GagColors.inkFixed ? GagColors.brandOrange.opacity(0.6) : GagColors.ink, lineWidth: 2)
-            )
+            .frame(height: 196, alignment: .bottom)
             .padding(.horizontal, GagShapes.pagePadding)
         }
         .buttonStyle(CravePressTiltCardStyle())
@@ -237,7 +252,7 @@ struct CraveHomeCampaignCarousel: View {
         } label: {
             ZStack(alignment: .bottomLeading) {
                 Color.clear
-                    .frame(height: 184)
+                    .frame(height: 186)
                     .frame(maxWidth: .infinity)
                     .overlay {
                         CraveDishPhotoView(item: item)
@@ -247,16 +262,16 @@ struct CraveHomeCampaignCarousel: View {
 
                 LinearGradient(
                     colors: [
-                        Color.black.opacity(0.18),
-                        Color.black.opacity(0.55),
-                        Color.black.opacity(0.92),
+                        Color.black.opacity(0.14),
+                        Color.black.opacity(0.50),
+                        Color.black.opacity(0.88),
                     ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
 
                 VStack(alignment: .leading, spacing: 6) {
-                    StallAwningStripe(primaryColor: isNight ? GagColors.craveSun : GagColors.brandOrange, height: 10)
+                    StallAwningStripe(primaryColor: isNight ? GagColors.craveSun : GagColors.brandOrange, height: 7)
                     Spacer()
 
                     HStack(spacing: 6) {
@@ -268,11 +283,10 @@ struct CraveHomeCampaignCarousel: View {
                         if item.prepTimeMinutes > 0 {
                             Text("\(item.prepTimeMinutes) MIN")
                                 .font(GagTypography.eyebrow)
-                                .foregroundStyle(Color(hex: 0xFFFDF9).opacity(0.9))
-                                .padding(.horizontal, 7)
+                                .foregroundStyle(Color(hex: 0xFFFDF9).opacity(0.92))
+                                .padding(.horizontal, 8)
                                 .padding(.vertical, 3)
-                                .background(Color.black.opacity(0.45))
-                                .clipShape(Capsule())
+                                .background(.ultraThinMaterial, in: Capsule())
                         }
                     }
                     .padding(.horizontal, GagShapes.spacingL)
@@ -300,11 +314,11 @@ struct CraveHomeCampaignCarousel: View {
                             Text("\(Formatters.price(item.price)) · Grab!")
                                 .font(GagTypography.labelMedium)
                                 .foregroundStyle(GagColors.inkFixed)
-                                .padding(.horizontal, 12)
+                                .padding(.horizontal, 13)
                                 .padding(.vertical, 8)
                                 .background(GagColors.craveChartreuse)
                                 .clipShape(Capsule())
-                                .overlay(Capsule().stroke(GagColors.inkFixed, lineWidth: 1.5))
+                                .craveElevation(.level2, tint: GagColors.craveChartreuse)
                         }
                         .buttonStyle(CraveTactileButtonStyle())
                         .disabled(!item.isAvailable)
@@ -313,12 +327,14 @@ struct CraveHomeCampaignCarousel: View {
                     .padding(.bottom, GagShapes.spacingM)
                 }
             }
-            .frame(height: 184)
-            .clipShape(GagShapes.cornerRadius(GagShapes.radiusXXLarge))
+            .frame(height: 186)
+            .clipShape(GagShapes.cornerRadius(GagShapes.radiusLargeCard))
             .overlay(
-                GagShapes.cornerRadius(GagShapes.radiusXXLarge)
-                    .stroke(GagColors.ink, lineWidth: 2)
+                GagShapes.cornerRadius(GagShapes.radiusLargeCard)
+                    .strokeBorder(GagColors.cardBorder, lineWidth: 1.5)
             )
+            .craveElevation(.level2)
+            .padding(.top, 10)
             .padding(.horizontal, GagShapes.pagePadding)
         }
         .buttonStyle(CravePressTiltCardStyle())
@@ -328,12 +344,12 @@ struct CraveHomeCampaignCarousel: View {
     private var quadMapCampaignSlide: some View {
         Button(action: onOpenQuadMap) {
             ZStack(alignment: .trailing) {
-                RoundedRectangle(cornerRadius: GagShapes.radiusXXLarge, style: .continuous)
-                    .fill(GagColors.craveAqua.opacity(colorScheme == .dark ? 0.22 : 0.45))
+                RoundedRectangle(cornerRadius: GagShapes.radiusLargeCard, style: .continuous)
+                    .fill(GagColors.craveAqua.opacity(colorScheme == .dark ? 0.22 : 0.42))
 
                 Image(systemName: "map.fill")
                     .font(.system(size: 86, weight: .bold))
-                    .foregroundStyle(GagColors.brandOrange.opacity(0.24))
+                    .foregroundStyle(GagColors.brandOrange.opacity(0.22))
                     .padding(.trailing, 18)
 
                 VStack(alignment: .leading, spacing: 6) {
@@ -356,20 +372,23 @@ struct CraveHomeCampaignCarousel: View {
                     Text("Open Campus Map ↗")
                         .font(GagTypography.labelMedium)
                         .foregroundStyle(Color(hex: 0xFFFDF9))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 8)
                         .background(GagColors.inkFixed)
                         .clipShape(Capsule())
+                        .craveElevation(.level2)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(GagShapes.spacingL)
             }
-            .frame(height: 184)
-            .clipShape(GagShapes.cornerRadius(GagShapes.radiusXXLarge))
+            .frame(height: 186)
+            .clipShape(GagShapes.cornerRadius(GagShapes.radiusLargeCard))
             .overlay(
-                GagShapes.cornerRadius(GagShapes.radiusXXLarge)
-                    .stroke(GagColors.ink, lineWidth: 2)
+                GagShapes.cornerRadius(GagShapes.radiusLargeCard)
+                    .strokeBorder(GagColors.cardBorder, lineWidth: 1.5)
             )
+            .craveElevation(.level2)
+            .padding(.top, 10)
             .padding(.horizontal, GagShapes.pagePadding)
         }
         .buttonStyle(CravePressTiltCardStyle())
@@ -394,11 +413,11 @@ struct CravePictorialCategoryTile: View {
                     .frame(width: 78, height: 78)
 
                 CraveCategoryPhotoView(category: category)
-                    .frame(width: 70, height: 70)
+                    .frame(width: 72, height: 72)
                     .clipped()
                     .clipShape(Circle())
-                    .overlay(Circle().stroke(GagColors.ink, lineWidth: 1.75))
-                    .shadow(color: .black.opacity(0.16), radius: 5, x: 0, y: 3)
+                    .overlay(Circle().strokeBorder(GagColors.cardBorder, lineWidth: 1.5))
+                    .craveElevation(.level1)
             }
 
             Text(category.name)
@@ -421,12 +440,6 @@ struct CraveEditorialOutletCard: View {
     let outlet: Outlet
     var index: Int = 0
 
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var hardShadowColor: Color {
-        colorScheme == .dark ? Color.black.opacity(0.65) : GagColors.inkFixed
-    }
-
     private var fallbackCategory: String {
         outlet.categories.first ?? outlet.name
     }
@@ -435,7 +448,7 @@ struct CraveEditorialOutletCard: View {
         VStack(alignment: .leading, spacing: 0) {
             StallAwningStripe(
                 primaryColor: GagColors.stallAccent(named: outlet.stallAccent, fallbackIndex: index),
-                height: 8
+                height: 6
             )
 
             ZStack(alignment: .bottomLeading) {
@@ -453,11 +466,11 @@ struct CraveEditorialOutletCard: View {
                         fallbackPhoto
                     }
                 }
-                .frame(width: 214, height: 122)
+                .frame(width: 218, height: 126)
                 .clipped()
 
                 LinearGradient(
-                    colors: [.clear, Color.black.opacity(0.28), Color.black.opacity(0.84)],
+                    colors: [.clear, Color.black.opacity(0.24), Color.black.opacity(0.82)],
                     startPoint: .top,
                     endPoint: .bottom
                 )
@@ -478,15 +491,14 @@ struct CraveEditorialOutletCard: View {
                                 .font(GagTypography.eyebrow)
                                 .foregroundStyle(.white)
                         }
-                        .padding(.horizontal, 7)
+                        .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .background(Color.black.opacity(0.72))
-                        .clipShape(Capsule())
+                        .background(.ultraThinMaterial, in: Capsule())
                     }
                 }
                 .padding(10)
             }
-            .frame(width: 214, height: 122)
+            .frame(width: 218, height: 126)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(outlet.name)
@@ -516,17 +528,11 @@ struct CraveEditorialOutletCard: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
         }
-        .frame(width: 214)
-        .background(GagColors.surface)
-        .clipShape(GagShapes.cornerRadius(GagShapes.radiusXLarge))
-        .overlay(
-            GagShapes.cornerRadius(GagShapes.radiusXLarge)
-                .stroke(GagColors.ink, lineWidth: 1.75)
-        )
-        .background(
-            GagShapes.cornerRadius(GagShapes.radiusXLarge)
-                .fill(hardShadowColor)
-                .offset(x: 3, y: 4)
+        .frame(width: 218)
+        .craveSurface(
+            level: .level1,
+            radius: GagShapes.radiusLargeCard,
+            fill: GagColors.surfacePrimary
         )
     }
 
@@ -571,15 +577,16 @@ struct CraveHomeDiscoveryFilterBar: View {
                             if isSelected {
                                 Capsule()
                                     .fill(GagColors.brandOrange)
+                                    .overlay(Capsule().strokeBorder(GagColors.cardBorder, lineWidth: 1.5))
+                                    .craveElevation(.level2, tint: GagColors.brandOrange)
                                     .matchedGeometryEffect(id: "homeDiscoveryPill", in: pillNamespace)
                             } else {
                                 Capsule()
-                                    .fill(GagColors.surface)
+                                    .fill(GagColors.surfaceElevated)
+                                    .overlay(Capsule().strokeBorder(GagColors.cardBorder, lineWidth: 1.25))
+                                    .craveElevation(.level1)
                             }
                         }
-                        .overlay(
-                            Capsule().stroke(GagColors.ink, lineWidth: isSelected ? 1.5 : 1)
-                        )
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
                 }
@@ -595,7 +602,9 @@ struct CraveHomeDiscoveryFilterBar: View {
 
 struct CraveSignatureDishGridCard: View {
     let item: FoodItem
+    var cartQuantity: Int = 0
     let onAdd: () -> Void
+    var onDecrement: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -626,19 +635,18 @@ struct CraveSignatureDishGridCard: View {
                         Text("\(item.prepTimeMinutes)m")
                             .font(GagTypography.eyebrow)
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 7)
+                            .padding(.horizontal, 8)
                             .padding(.vertical, 3)
-                            .background(Color.black.opacity(0.68))
-                            .clipShape(Capsule())
+                            .background(.ultraThinMaterial, in: Capsule())
                     }
                 }
                 .padding(8)
             }
-            .frame(height: 118)
-            .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
+            .frame(height: 122)
+            .clipShape(GagShapes.cornerRadius(GagShapes.radiusButton))
             .overlay(
-                GagShapes.cornerRadius(GagShapes.radiusMedium)
-                    .stroke(GagColors.ink, lineWidth: 1.25)
+                GagShapes.cornerRadius(GagShapes.radiusButton)
+                    .strokeBorder(GagColors.cardBorder, lineWidth: 1)
             )
 
             Text(item.name)
@@ -651,27 +659,31 @@ struct CraveSignatureDishGridCard: View {
                 .foregroundStyle(GagColors.onSurfaceVariant)
                 .lineLimit(1)
 
-            HStack {
+            HStack(spacing: 4) {
                 Text(Formatters.price(item.price))
                     .font(GagTypography.mono)
                     .monospacedDigit()
                     .foregroundStyle(GagColors.onSurface)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
 
-                Spacer()
+                Spacer(minLength: 4)
 
                 CraveAnimatedAddButton(
                     isAvailable: item.isAvailable,
                     compact: true,
-                    onAdd: onAdd
+                    quantity: cartQuantity,
+                    itemName: item.name,
+                    onAdd: onAdd,
+                    onDecrement: onDecrement
                 )
             }
         }
         .padding(10)
-        .background(GagColors.surface)
-        .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
-        .overlay(
-            GagShapes.cornerRadius(GagShapes.radiusLarge)
-                .stroke(GagColors.ink, lineWidth: 1.5)
+        .craveSurface(
+            level: .level1,
+            radius: GagShapes.radiusCard,
+            fill: GagColors.surfacePrimary
         )
     }
 }

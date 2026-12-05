@@ -8,6 +8,7 @@ struct OutletDetailView: View {
     @State private var viewModel: OutletDetailViewModel?
     @State private var quickAdd: QuickAddHelper?
     @State private var showHostelAddressSheet = false
+    @State private var showCartSheet = false
 
     // In-menu categorization, search, dietary filters, and accordion state.
     // `collapsedSectionIds` starts empty so ALL categories are OPEN by default.
@@ -45,6 +46,10 @@ struct OutletDetailView: View {
                 appState.orderingModeStore.setHostelAddress(address)
             }
         }
+        .sheet(isPresented: $showCartSheet) {
+            NavigationStack { CartView() }
+        }
+        .cravePostAddUpsellSheet { showCartSheet = true }
     }
 
     private var detailBinding: Binding<FoodItem?> {
@@ -57,7 +62,19 @@ struct OutletDetailView: View {
     private func setupViewModel() async {
         guard viewModel == nil else { return }
         if quickAdd == nil {
-            quickAdd = QuickAddHelper(repository: appState.repository.cart)
+            quickAdd = QuickAddHelper(
+                repository: appState.repository.cart,
+                intelligence: appState.repository.cartIntelligence,
+                onItemAdded: { item, cart in
+                    Task {
+                        await appState.postAddUpsell.triggerIfEligible(
+                            addedItem: item,
+                            cart: cart,
+                            intelligence: appState.repository.cartIntelligence
+                        )
+                    }
+                }
+            )
         }
         let vm = OutletDetailViewModel(outletId: outletId, repository: appState.repository)
         self.viewModel = vm
@@ -153,12 +170,18 @@ struct OutletDetailView: View {
                     .font(GagTypography.labelLarge)
             }
             .foregroundStyle(Color(hex: 0xFFFDF9))
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 18)
             .frame(minHeight: 46)
-            .background(GagColors.inkFixed)
+            .background(
+                LinearGradient(
+                    colors: [Color(hex: 0x24201E), Color(hex: 0x161412)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
             .clipShape(Capsule())
-            .overlay(Capsule().stroke(GagColors.brandOrange, lineWidth: 1.5))
-            .shadow(color: .black.opacity(0.28), radius: 8, x: 0, y: 4)
+            .overlay(Capsule().stroke(GagColors.brandOrange.opacity(0.6), lineWidth: 1))
+            .craveElevation(.level3, tint: GagColors.brandOrange.opacity(0.28))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Jump to menu category")
@@ -219,11 +242,10 @@ struct OutletDetailView: View {
             .padding(.leading, GagShapes.spacingM)
             .padding(.trailing, menuQuery.isEmpty ? GagShapes.spacingM : 2)
             .frame(height: 46)
-            .background(GagColors.surface)
-            .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
-            .overlay(
-                GagShapes.cornerRadius(GagShapes.radiusLarge)
-                    .stroke(GagColors.ink, lineWidth: 1.5)
+            .craveSurface(
+                level: .level2,
+                radius: GagShapes.radiusButton,
+                fill: GagColors.surfaceElevated
             )
             .padding(.horizontal, GagShapes.pagePadding)
 
@@ -285,9 +307,13 @@ struct OutletDetailView: View {
             .foregroundStyle(isSelected ? Color(hex: 0xFFFDF9) : GagColors.onSurface)
             .padding(.horizontal, GagShapes.spacingM)
             .frame(height: 34)
-            .background(isSelected ? GagColors.brandOrange : GagColors.surface)
-            .clipShape(Capsule())
-            .overlay(Capsule().stroke(GagColors.ink, lineWidth: isSelected ? 1.5 : 1))
+            .craveSurface(
+                level: isSelected ? .level2 : .level1,
+                radius: 999,
+                fill: isSelected ? GagColors.brandOrange : GagColors.surfaceElevated,
+                borderColor: GagColors.cardBorder,
+                borderWidth: isSelected ? 1.5 : 1.25
+            )
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
@@ -312,9 +338,13 @@ struct OutletDetailView: View {
             .foregroundStyle(isSelected ? Color(hex: 0xFFFDF9) : GagColors.onSurface)
             .padding(.horizontal, GagShapes.spacingM)
             .frame(height: 34)
-            .background(isSelected ? GagColors.brandOrange : GagColors.surface)
-            .clipShape(Capsule())
-            .overlay(Capsule().stroke(GagColors.outline, lineWidth: 1))
+            .craveSurface(
+                level: .level1,
+                radius: 999,
+                fill: isSelected ? GagColors.brandOrange : GagColors.surfaceElevated,
+                borderColor: GagColors.cardBorder,
+                borderWidth: 1.25
+            )
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
@@ -392,7 +422,12 @@ struct OutletDetailView: View {
                                         NavigationLink {
                                             FoodDetailView(foodId: item.id, outletId: outletId)
                                         } label: {
-                                            FoodItemCard(item: item, onAddToCart: { quickAdd?.quickAdd(item) })
+                                            FoodItemCard(
+                                                item: item,
+                                                cartQuantity: quickAdd?.quantity(for: item.id) ?? 0,
+                                                onAddToCart: { quickAdd?.quickAdd(item) },
+                                                onDecrementFromCart: { quickAdd?.decrement(item) }
+                                            )
                                         }
                                         .buttonStyle(.plain)
                                         .accessibilityIdentifier("foodCard")
@@ -430,12 +465,8 @@ struct OutletDetailView: View {
                         .foregroundStyle(isExpanded ? GagColors.inkFixed : GagColors.onSurfaceVariant)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(isExpanded ? GagColors.craveSun : GagColors.surfaceVariant)
+                        .background(isExpanded ? GagColors.craveSun : GagColors.surfaceSubtle)
                         .clipShape(Capsule())
-                        .overlay(
-                            Capsule()
-                                .stroke(isExpanded ? GagColors.inkFixed : GagColors.outline, lineWidth: 1)
-                        )
                 }
 
                 Spacer(minLength: 8)
@@ -444,9 +475,11 @@ struct OutletDetailView: View {
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(GagColors.onSurface)
                     .frame(width: 30, height: 30)
-                    .background(GagColors.surface)
-                    .clipShape(Circle())
-                    .overlay(Circle().stroke(GagColors.ink, lineWidth: 1.25))
+                    .craveSurface(
+                        level: .level1,
+                        radius: 15,
+                        fill: GagColors.surfaceElevated
+                    )
             }
             .padding(.horizontal, GagShapes.pagePadding)
             .padding(.vertical, 14)
@@ -585,10 +618,10 @@ struct OutletDetailView: View {
                 .padding(GagShapes.spacingL)
             }
         }
-        .clipShape(GagShapes.cornerRadius(GagShapes.radiusXXLarge))
-        .overlay(
-            GagShapes.cornerRadius(GagShapes.radiusXXLarge)
-                .stroke(GagColors.ink, lineWidth: 2)
+        .craveSurface(
+            level: .level2,
+            radius: GagShapes.radiusLargeCard,
+            fill: GagColors.surfacePrimary
         )
         .padding(.horizontal, GagShapes.pagePadding)
     }
@@ -680,5 +713,6 @@ private struct OutletMenuIndexSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .presentationCornerRadius(GagShapes.radiusSheet)
     }
 }

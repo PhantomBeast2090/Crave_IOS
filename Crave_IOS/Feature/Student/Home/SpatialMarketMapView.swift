@@ -65,9 +65,7 @@ struct SpatialMarketMapCanvasView: View {
                         .foregroundStyle(colorScheme == .dark ? GagColors.craveSun : GagColors.inkFixed)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
-                        .background(colorScheme == .dark ? GagColors.inkFixed.opacity(0.9) : GagColors.surface.opacity(0.92))
-                        .clipShape(Capsule())
-                        .overlay(Capsule().stroke(GagColors.ink, lineWidth: 1))
+                        .craveFloatingMaterial(radius: 999)
                 }
                 .padding(GagShapes.spacingM)
 
@@ -86,15 +84,10 @@ struct SpatialMarketMapCanvasView: View {
                 }
             }
             .frame(height: 330)
-            .clipShape(GagShapes.cornerRadius(GagShapes.radiusBrutal))
-            .overlay(
-                GagShapes.cornerRadius(GagShapes.radiusBrutal)
-                    .stroke(GagColors.ink, lineWidth: 2)
-            )
-            .background(
-                GagShapes.cornerRadius(GagShapes.radiusBrutal)
-                    .fill(colorScheme == .dark ? Color.black.opacity(0.65) : GagColors.inkFixed)
-                    .offset(x: 4, y: 5)
+            .craveSurface(
+                level: .level2,
+                radius: GagShapes.radiusLargeCard,
+                fill: GagColors.surfacePrimary
             )
 
             if let selected = selectedOutlet {
@@ -175,15 +168,18 @@ struct SpatialMarketMapCanvasView: View {
                         .foregroundStyle(GagColors.inkFixed)
                         .lineLimit(1)
                 }
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 9)
                 .padding(.vertical, 5)
                 .background(isSelected ? GagColors.craveSun : accent)
-                .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
+                .clipShape(GagShapes.cornerRadius(GagShapes.radiusControl))
                 .overlay(
-                    GagShapes.cornerRadius(GagShapes.radiusMedium)
-                        .stroke(GagColors.inkFixed, lineWidth: isSelected ? 2.5 : 1.5)
+                    GagShapes.cornerRadius(GagShapes.radiusControl)
+                        .strokeBorder(
+                            isSelected ? GagColors.brandOrange : Color.white.opacity(0.45),
+                            lineWidth: isSelected ? 2 : 0.75
+                        )
                 )
-                .shadow(color: GagColors.inkFixed.opacity(0.45), radius: 0, x: isSelected ? 2 : 1, y: isSelected ? 3 : 2)
+                .craveElevation(isSelected ? .level2 : .level1)
                 .scaleEffect(isSelected ? 1.08 : 1.0)
             }
             .frame(minWidth: 44, minHeight: 44)
@@ -245,7 +241,7 @@ struct SpatialMarketMapCanvasView: View {
                             .frame(minHeight: 34)
                             .background(GagColors.brandOrange)
                             .clipShape(Capsule())
-                            .overlay(Capsule().stroke(GagColors.inkFixed, lineWidth: 1.5))
+                            .craveElevation(.level2, tint: GagColors.brandOrange)
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("mapVisitStallButton")
@@ -324,17 +320,23 @@ struct SpatialMarketMapView: View {
                             .foregroundStyle(openOnly ? GagColors.inkFixed : GagColors.onSurface)
                             .padding(.horizontal, 10)
                             .frame(minHeight: 32)
-                            .background(openOnly ? GagColors.craveChartreuse : GagColors.surfaceVariant)
-                            .clipShape(Capsule())
-                            .overlay(Capsule().stroke(GagColors.ink, lineWidth: 1))
+                            .craveSurface(
+                                level: openOnly ? .level2 : .level1,
+                                radius: 999,
+                                fill: openOnly ? GagColors.craveChartreuse : GagColors.surfaceSubtle,
+                                borderColor: GagColors.cardBorder,
+                                borderWidth: 1.25
+                            )
                     }
                     .buttonStyle(.plain)
                 }
                 .padding(.horizontal, GagShapes.spacingM)
                 .frame(height: 46)
-                .background(GagColors.surface)
-                .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
-                .overlay(GagShapes.cornerRadius(GagShapes.radiusLarge).stroke(GagColors.ink, lineWidth: 1.5))
+                .craveSurface(
+                    level: .level2,
+                    radius: GagShapes.radiusButton,
+                    fill: GagColors.surfaceElevated
+                )
 
                 if filteredOutlets.isEmpty {
                     GagEmptyView(

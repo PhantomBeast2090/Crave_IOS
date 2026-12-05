@@ -21,10 +21,6 @@ struct AllCategoriesView: View {
         return cleanSortedCategories.filter { $0.name.lowercased().contains(q) }
     }
 
-    private var hardShadowColor: Color {
-        colorScheme == .dark ? Color.black.opacity(0.65) : GagColors.inkFixed
-    }
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: GagShapes.spacingL) {
@@ -107,12 +103,11 @@ struct AllCategoriesView: View {
             }
         }
         .padding(.horizontal, GagShapes.spacingM)
-        .frame(height: 46)
-        .background(GagColors.surface)
-        .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
-        .overlay(
-            GagShapes.cornerRadius(GagShapes.radiusLarge)
-                .stroke(GagColors.ink, lineWidth: 1.5)
+        .frame(height: 48)
+        .craveSurface(
+            level: .level2,
+            radius: GagShapes.radiusButton,
+            fill: GagColors.surfaceElevated
         )
         .padding(.horizontal, GagShapes.pagePadding)
     }
@@ -146,7 +141,6 @@ struct AllCategoriesView: View {
                         .padding(.vertical, 4)
                         .background(pillTint)
                         .clipShape(Capsule())
-                        .overlay(Capsule().stroke(GagColors.inkFixed, lineWidth: 1.25))
                     Spacer()
                 }
 
@@ -167,22 +161,17 @@ struct AllCategoriesView: View {
                         .frame(width: 24, height: 24)
                         .background(GagColors.paper)
                         .clipShape(Circle())
-                        .overlay(Circle().stroke(GagColors.inkFixed, lineWidth: 1.25))
                 }
             }
             .padding(10)
         }
-        .frame(height: 118)
-        .clipShape(GagShapes.cornerRadius(GagShapes.radiusBrutal))
+        .frame(height: 120)
+        .clipShape(GagShapes.cornerRadius(GagShapes.radiusCard))
         .overlay(
-            GagShapes.cornerRadius(GagShapes.radiusBrutal)
-                .stroke(GagColors.ink, lineWidth: 2)
+            GagShapes.cornerRadius(GagShapes.radiusCard)
+                .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.75)
         )
-        .background(
-            GagShapes.cornerRadius(GagShapes.radiusBrutal)
-                .fill(hardShadowColor)
-                .offset(x: 3, y: 4)
-        )
+        .craveElevation(.level1)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(category.name) category")
     }
