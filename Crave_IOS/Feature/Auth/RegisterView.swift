@@ -194,11 +194,12 @@ struct RegisterView: View {
         }
         .padding(GagShapes.spacingM)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(GagColors.craveSun.opacity(0.32))
-        .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
-        .overlay(
-            GagShapes.cornerRadius(GagShapes.radiusMedium)
-                .stroke(GagColors.ink, lineWidth: 1.5)
+        .craveSurface(
+            level: .level1,
+            radius: GagShapes.radiusControl,
+            fill: GagColors.craveSun.opacity(0.28),
+            borderColor: GagColors.cardBorder,
+            borderWidth: 1.5
         )
         .accessibilityElement(children: .combine)
     }

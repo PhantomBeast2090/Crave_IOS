@@ -215,11 +215,10 @@ struct ReportProblemView: View {
                                     .font(GagTypography.bodyMedium)
                                     .frame(minHeight: 120)
                                     .padding(8)
-                                    .background(GagColors.surfaceVariant)
-                                    .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
-                                    .overlay(
-                                        GagShapes.cornerRadius(GagShapes.radiusMedium)
-                                            .stroke(GagColors.ink, lineWidth: 1.5)
+                                    .craveSurface(
+                                        level: .level1,
+                                        radius: GagShapes.radiusControl,
+                                        fill: GagColors.surfaceElevated
                                     )
                             }
 

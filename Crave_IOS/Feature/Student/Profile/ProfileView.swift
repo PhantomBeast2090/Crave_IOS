@@ -136,10 +136,10 @@ struct ProfileView: View {
                         Circle()
                             .fill(GagColors.brandOrangeContainer)
                             .frame(width: 64, height: 64)
-                            .overlay(Circle().stroke(GagColors.ink, lineWidth: 1.5))
+                            .craveElevation(.level1)
                         Text(initials(for: user.name))
                             .font(GagTypography.titleLarge)
-                            .foregroundStyle(GagColors.ink)
+                            .foregroundStyle(GagColors.brandOrange)
                     }
 
                     VStack(alignment: .leading, spacing: 3) {

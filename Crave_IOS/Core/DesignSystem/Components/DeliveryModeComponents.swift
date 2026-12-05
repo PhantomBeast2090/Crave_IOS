@@ -10,6 +10,7 @@ import SwiftUI
 struct DeliveryModeSelector: View {
     let mode: OrderingMode
     let onSelect: (OrderingMode) -> Void
+    @Namespace private var modePillNamespace
 
     var body: some View {
         HStack(spacing: 4) {
@@ -18,11 +19,11 @@ struct DeliveryModeSelector: View {
             }
         }
         .padding(4)
-        .background(GagColors.surfaceVariant)
-        .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
+        .background(GagColors.surfaceSubtle)
+        .clipShape(GagShapes.cornerRadius(GagShapes.radiusButton))
         .overlay(
-            GagShapes.cornerRadius(GagShapes.radiusLarge)
-                .stroke(GagColors.ink, lineWidth: 1.5)
+            GagShapes.cornerRadius(GagShapes.radiusButton)
+                .strokeBorder(GagColors.cardBorder, lineWidth: 1.5)
         )
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Order type")
@@ -35,19 +36,30 @@ struct DeliveryModeSelector: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: option.systemImage)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 14, weight: .semibold))
                     .accessibilityHidden(true)
                 Text(option.title)
                     .font(GagTypography.labelLarge)
                     .fontWeight(isSelected ? .bold : .medium)
             }
-            .foregroundStyle(isSelected ? GagColors.surface : GagColors.onSurface)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .background(isSelected ? GagColors.ink : Color.clear)
-            .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
+            .foregroundStyle(isSelected ? GagColors.onSurface : GagColors.onSurfaceVariant)
+            .frame(maxWidth: .infinity, minHeight: 40)
+            .background {
+                if isSelected {
+                    GagShapes.cornerRadius(GagShapes.radiusControl)
+                        .fill(GagColors.surfaceElevated)
+                        .overlay(
+                            GagShapes.cornerRadius(GagShapes.radiusControl)
+                                .strokeBorder(GagColors.cardBorder, lineWidth: 1.25)
+                        )
+                        .craveElevation(.level1)
+                        .matchedGeometryEffect(id: "deliveryModePill", in: modePillNamespace)
+                }
+            }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(CraveTactileButtonStyle(pressedScale: 0.98))
+        .sensoryFeedback(.selection, trigger: mode)
         .accessibilityIdentifier(
             option == .delivery ? "orderingModeDelivery" : "orderingModePickup"
         )
@@ -101,11 +113,10 @@ struct HostelAddressBanner: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(GagColors.surface)
-        .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
-        .overlay(
-            GagShapes.cornerRadius(GagShapes.radiusMedium)
-                .stroke(GagColors.ink, lineWidth: 1.5)
+        .craveSurface(
+            level: .level1,
+            radius: GagShapes.radiusControl,
+            fill: GagColors.surfacePrimary
         )
         .accessibilityIdentifier("hostelAddressBanner")
     }
@@ -208,6 +219,7 @@ struct HostelAddressSheet: View {
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
+        .presentationCornerRadius(GagShapes.radiusSheet)
     }
 }
 

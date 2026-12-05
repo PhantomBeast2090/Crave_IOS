@@ -17,13 +17,14 @@ struct GagTextField: View {
     var errorMessage: String? = nil
     /// UI-test hook. Nil by default — never affects production behavior.
     var accessibilityIdentifier: String? = nil
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: GagShapes.spacingXS) {
             Text(title.uppercased())
                 .font(GagTypography.eyebrow)
                 .tracking(1.0)
-                .foregroundStyle(GagColors.onSurfaceVariant)
+                .foregroundStyle(isFocused ? GagColors.brandOrange : GagColors.onSurfaceVariant)
 
             Group {
                 switch kind {
@@ -33,6 +34,7 @@ struct GagTextField: View {
                     SecureField(placeholder, text: $text)
                 }
             }
+            .focused($isFocused)
             .font(GagTypography.bodyLarge)
             .foregroundStyle(GagColors.onSurface)
             .textInputAutocapitalization(autocapitalization)
@@ -41,12 +43,15 @@ struct GagTextField: View {
             .textContentType(textContentType)
             .modifier(AccessibilityIdentifierModifier(id: accessibilityIdentifier))
             .padding(.horizontal, GagShapes.spacingL)
-            .frame(height: 48)
-            .background(GagColors.surface)
-            .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
-            .overlay(
-                GagShapes.cornerRadius(GagShapes.radiusMedium)
-                    .stroke(errorMessage == nil ? GagColors.ink : GagColors.error, lineWidth: 1.5)
+            .frame(height: 50)
+            .craveSurface(
+                level: isFocused ? .level2 : .level1,
+                radius: GagShapes.radiusControl,
+                fill: GagColors.surfaceElevated,
+                borderColor: errorMessage != nil
+                    ? GagColors.error
+                    : (isFocused ? GagColors.brandOrange : GagColors.cardBorder),
+                borderWidth: errorMessage != nil || isFocused ? 2.0 : 1.5
             )
 
             if let errorMessage {

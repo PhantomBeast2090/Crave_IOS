@@ -157,10 +157,10 @@ struct VendorMenuView: View {
                     CraveDishPhotoView(item: item)
                         .frame(width: 48, height: 48)
                         .clipped()
-                        .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
+                        .clipShape(GagShapes.cornerRadius(GagShapes.radiusControl))
                         .overlay(
-                            GagShapes.cornerRadius(GagShapes.radiusMedium)
-                                .stroke(GagColors.ink, lineWidth: 1)
+                            GagShapes.cornerRadius(GagShapes.radiusControl)
+                                .stroke(GagColors.cardBorder, lineWidth: 1.25)
                         )
 
                     VStack(alignment: .leading, spacing: 4) {
@@ -212,11 +212,10 @@ struct VendorMenuView: View {
             }
         }
         .padding(GagShapes.spacingM)
-        .background(GagColors.surface)
-        .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
-        .overlay(
-            GagShapes.cornerRadius(GagShapes.radiusLarge)
-                .stroke(GagColors.ink, lineWidth: 1.5)
+        .craveSurface(
+            level: .level1,
+            radius: GagShapes.radiusCard,
+            fill: GagColors.surfacePrimary
         )
     }
 }

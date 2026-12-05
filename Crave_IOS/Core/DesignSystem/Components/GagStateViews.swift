@@ -12,7 +12,7 @@ struct GagLoadingView: View {
                 Circle()
                     .fill(GagColors.brandOrangeContainer)
                     .frame(width: 56, height: 56)
-                    .overlay(Circle().stroke(GagColors.ink, lineWidth: 1.5))
+                    .craveElevation(.level1)
                 ProgressView()
                     .tint(GagColors.brandOrange)
                     .scaleEffect(1.15)
@@ -41,7 +41,7 @@ struct GagEmptyView: View {
                     Circle()
                         .fill(GagColors.surfaceVariant)
                         .frame(width: 68, height: 68)
-                        .overlay(Circle().stroke(GagColors.ink, lineWidth: 1.5))
+                        .overlay(Circle().strokeBorder(GagColors.cardBorder, lineWidth: 1.25))
                     Image(systemName: icon)
                         .font(.system(size: 28, weight: .semibold))
                         .foregroundStyle(GagColors.brandOrange)
@@ -188,11 +188,10 @@ struct CraveDishSkeletonList: View {
                     Spacer()
                 }
                 .padding(GagShapes.spacingM)
-                .background(GagColors.surface)
-                .clipShape(GagShapes.cornerRadius(GagShapes.radiusXLarge))
-                .overlay(
-                    GagShapes.cornerRadius(GagShapes.radiusXLarge)
-                        .stroke(GagColors.outline, lineWidth: 1)
+                .craveSurface(
+                    level: .level1,
+                    radius: GagShapes.radiusCard,
+                    fill: GagColors.surfacePrimary
                 )
             }
         }

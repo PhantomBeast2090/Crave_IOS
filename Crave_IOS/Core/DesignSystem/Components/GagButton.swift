@@ -2,8 +2,6 @@ import SwiftUI
 
 /// Primary/secondary/ghost button used across the app.
 struct GagButton: View {
-    @Environment(\.colorScheme) private var colorScheme
-
     enum Style {
         case primary
         case secondary
@@ -13,7 +11,7 @@ struct GagButton: View {
         var background: Color {
             switch self {
             case .primary: return GagColors.brandOrange
-            case .secondary: return GagColors.surface
+            case .secondary: return GagColors.surfaceElevated
             case .ghost: return .clear
             case .danger: return GagColors.error
             }
@@ -28,12 +26,21 @@ struct GagButton: View {
             }
         }
 
-        var hasBorder: Bool {
-            self != .ghost
+        var shadowTint: Color? {
+            switch self {
+            case .primary: return GagColors.brandOrange
+            case .danger: return GagColors.error
+            case .secondary: return GagColors.shadowWarm
+            case .ghost: return nil
+            }
         }
 
-        var hasHardShadow: Bool {
-            self == .primary || self == .danger
+        var elevation: CraveElevationLevel {
+            switch self {
+            case .primary, .danger: return .level2
+            case .secondary: return .level1
+            case .ghost: return .level0
+            }
         }
     }
 
@@ -44,10 +51,6 @@ struct GagButton: View {
     /// UI-test hook. Nil by default — never affects production behavior.
     var accessibilityIdentifier: String? = nil
     let action: () -> Void
-
-    private var hardShadowColor: Color {
-        colorScheme == .dark ? Color.black.opacity(0.65) : GagColors.inkFixed
-    }
 
     var body: some View {
         Button(action: action) {
@@ -63,25 +66,33 @@ struct GagButton: View {
             .foregroundStyle(style.foreground)
             .frame(maxWidth: .infinity)
             .frame(height: 50)
-            .background(style.background)
-            .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
-            .overlay {
-                if style.hasBorder {
-                    GagShapes.cornerRadius(GagShapes.radiusLarge)
-                        .stroke(GagColors.ink, lineWidth: 1.75)
-                }
-            }
             .background {
-                if style.hasHardShadow && isEnabled {
-                    GagShapes.cornerRadius(GagShapes.radiusLarge)
-                        .fill(hardShadowColor)
-                        .offset(x: 3, y: 3)
+                if style == .primary {
+                    LinearGradient(
+                        colors: [GagColors.brandOrangeLight.opacity(0.25), .clear],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .background(style.background)
+                } else {
+                    style.background
                 }
             }
+            .clipShape(GagShapes.cornerRadius(GagShapes.radiusButton))
+            .overlay {
+                if style == .secondary {
+                    GagShapes.cornerRadius(GagShapes.radiusButton)
+                        .strokeBorder(GagColors.cardBorder, lineWidth: 1.5)
+                } else if style == .primary || style == .danger {
+                    GagShapes.cornerRadius(GagShapes.radiusButton)
+                        .strokeBorder(GagColors.cardBorder, lineWidth: 1.5)
+                }
+            }
+            .craveElevation(isEnabled ? style.elevation : .level0, tint: style.shadowTint)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(CraveTactileButtonStyle(pressedScale: 0.97))
         .modifier(AccessibilityIdentifierModifier(id: accessibilityIdentifier))
-        .opacity((isEnabled && !isLoading) ? 1 : 0.5)
+        .opacity((isEnabled && !isLoading) ? 1 : 0.62)
         .disabled(!isEnabled || isLoading)
     }
 }

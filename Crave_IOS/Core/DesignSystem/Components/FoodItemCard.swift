@@ -48,7 +48,9 @@ private struct Triangle: Shape {
 struct FoodItemCard: View {
     let item: FoodItem
     var showOutletName: Bool = false
+    var cartQuantity: Int = 0
     var onAddToCart: (() -> Void)? = nil
+    var onDecrementFromCart: (() -> Void)? = nil
 
     var body: some View {
         HStack(alignment: .top, spacing: GagShapes.spacingM) {
@@ -86,6 +88,8 @@ struct FoodItemCard: View {
                         .font(GagTypography.mono)
                         .monospacedDigit()
                         .foregroundStyle(GagColors.onSurface)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                         .contentTransition(.numericText(value: item.price))
 
                     if item.rating > 0 {
@@ -111,7 +115,10 @@ struct FoodItemCard: View {
                         CraveAnimatedAddButton(
                             isAvailable: item.isAvailable,
                             compact: true,
-                            onAdd: onAddToCart
+                            quantity: cartQuantity,
+                            itemName: item.name,
+                            onAdd: onAddToCart,
+                            onDecrement: onDecrementFromCart
                         )
                         .accessibilityLabel("Add \(item.name) to cart")
                     }
@@ -119,22 +126,21 @@ struct FoodItemCard: View {
             }
         }
         .padding(GagShapes.spacingM)
-        .background(GagColors.surface)
-        .clipShape(GagShapes.cornerRadius(GagShapes.radiusXLarge))
-        .overlay(
-            GagShapes.cornerRadius(GagShapes.radiusXLarge)
-                .stroke(GagColors.ink, lineWidth: 1.5)
+        .craveSurface(
+            level: .level1,
+            radius: GagShapes.radiusCard,
+            fill: GagColors.surfacePrimary
         )
     }
 
     private var foodImage: some View {
         CraveDishPhotoView(item: item)
-            .frame(width: 84, height: 84)
+            .frame(width: 88, height: 88)
             .clipped()
-            .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
+            .clipShape(GagShapes.cornerRadius(GagShapes.radiusButton))
             .overlay(
-                GagShapes.cornerRadius(GagShapes.radiusLarge)
-                    .stroke(GagColors.ink, lineWidth: 1.25)
+                GagShapes.cornerRadius(GagShapes.radiusButton)
+                    .strokeBorder(GagColors.cardBorder, lineWidth: 1.25)
             )
     }
 }
