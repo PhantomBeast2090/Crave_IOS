@@ -15,6 +15,7 @@ struct DefaultAppRepository: AppRepository, Sendable {
     let vendorCatalog: VendorCatalogRepository
     let management: ManagementRepository
     let support: SupportRepository
+    let cartIntelligence: CartIntelligenceRepository
 
     init(
         outlets: OutletRepository,
@@ -28,7 +29,8 @@ struct DefaultAppRepository: AppRepository, Sendable {
         vendorCatalog: VendorCatalogRepository? = nil,
         management: ManagementRepository? = nil,
         support: SupportRepository? = nil,
-        search: SearchRepository? = nil
+        search: SearchRepository? = nil,
+        cartIntelligence: CartIntelligenceRepository? = nil
     ) {
         self.outlets = outlets
         self.food = food
@@ -47,6 +49,7 @@ struct DefaultAppRepository: AppRepository, Sendable {
             outlets: outlets,
             orders: orders
         )
+        self.cartIntelligence = cartIntelligence ?? NoopCartIntelligenceRepository()
     }
 
     static func makeWithSwiftData(modelContainer: ModelContainer) -> DefaultAppRepository {
@@ -69,6 +72,7 @@ struct DefaultAppRepository: AppRepository, Sendable {
         let management = SupabaseManagementRepository(client: client)
         let support = SupabaseSupportRepository(client: client, auth: client.auth)
         let search = SupabaseSearchRepository(client: client, food: food, outlets: outlets, orders: orders)
+        let cartIntelligence = SupabaseCartIntelligenceRepository(client: client, food: food, outlets: outlets)
 
         return DefaultAppRepository(outlets: outlets, food: food, cart: cart,
                                     orders: orders, notifications: notifications,
@@ -76,7 +80,8 @@ struct DefaultAppRepository: AppRepository, Sendable {
                                     vendorCatalog: vendorCatalog,
                                     management: management,
                                     support: support,
-                                    search: search)
+                                    search: search,
+                                    cartIntelligence: cartIntelligence)
     }
 
     static func makeInMemory() -> DefaultAppRepository {
@@ -101,6 +106,7 @@ struct DefaultAppRepository: AppRepository, Sendable {
         let management = SupabaseManagementRepository(client: client)
         let support = SupabaseSupportRepository(client: client, auth: client.auth)
         let search = SupabaseSearchRepository(client: client, food: food, outlets: outlets, orders: orders)
+        let cartIntelligence = SupabaseCartIntelligenceRepository(client: client, food: food, outlets: outlets)
 
         return DefaultAppRepository(outlets: outlets, food: food, cart: cart,
                                     orders: orders, notifications: notifications,
@@ -108,6 +114,7 @@ struct DefaultAppRepository: AppRepository, Sendable {
                                     vendorCatalog: vendorCatalog,
                                     management: management,
                                     support: support,
-                                    search: search)
+                                    search: search,
+                                    cartIntelligence: cartIntelligence)
     }
 }

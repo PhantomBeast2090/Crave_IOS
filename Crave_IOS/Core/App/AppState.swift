@@ -50,6 +50,9 @@ final class AppState {
     /// on sign-out, matching Android.
     let orderingModeStore: OrderingModeStore
 
+    /// Session-wide frequency-capped controller for the lightweight post-add upsell sheet.
+    let postAddUpsell = PostAddUpsellController()
+
     /// Pending deep link opened from `gag://orders/{id}` or `gag://tickets/{id}`.
     private(set) var pendingDeepLink: DeepLinkRoute?
 

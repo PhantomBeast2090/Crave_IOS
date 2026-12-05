@@ -1,15 +1,15 @@
 import Foundation
 import Observation
 
-/// Checkout state machine (mirrors Android CheckoutViewModel + CheckoutScreen).
+/// Unified checkout state machine supporting both single-outlet and multi-outlet
+/// campus marketplace trays.
 ///
-/// One cart = one outlet, so there is exactly one pickup slot and one order.
-/// The backend remains authoritative for price, tax, slot capacity and payment
-/// verification:
-///
-/// place_order → create-razorpay-order → sheet → verify-razorpay-payment →
-/// success. The cart is cleared only after verified payment (or immediately
-/// for pay-at-counter); failed/cancelled payments keep both order and cart.
+/// The backend remains authoritative for item pricing, discount/reward rules,
+/// tax, slot holds (`reserve_pickup_slots`), atomic order creation
+/// (`place_orders_batch_v2` / `place_order`), and Razorpay verification.
+/// The cart is cleared ONLY after server-side payment verification succeeds
+/// (or immediately for PAY_AT_COUNTER); failed/cancelled payments leave orders
+/// and cart items untouched.
 @MainActor
 @Observable
 final class CheckoutViewModel {
@@ -28,6 +28,13 @@ final class CheckoutViewModel {
             default: return false
             }
         }
+    }
+
+    struct OutletSlotSelectionState: Equatable {
+        var selectedDate: String
+        var slotsState: SlotsState = .idle
+        var slots: [PickupSlot] = []
+        var selectedSlot: PickupSlot?
     }
 
     enum FlowState: Equatable {
@@ -61,28 +68,27 @@ final class CheckoutViewModel {
         var id: String { value }
     }
 
-    // MARK: - Slot state
+    // MARK: - Slot state (primary convenience + multi-outlet map)
 
     private(set) var availableDates: [PickupDateOption]
     private(set) var selectedDate: String
     private(set) var slotsState: SlotsState = .idle
     private(set) var slots: [PickupSlot] = []
     private(set) var selectedSlot: PickupSlot?
+    private(set) var outletSlots: [String: OutletSlotSelectionState] = [:]
 
-    // MARK: - Flow state
+    // MARK: - Flow & Reward state
 
     private(set) var flowState: FlowState = .idle
-    /// Android defaults to ONLINE; PAY_AT_COUNTER is still accepted by the backend.
+    private(set) var completedCheckoutGroup: CheckoutGroup?
     var paymentMethod: PaymentMethod = .online
+    let appliedRewardRuleId: String?
+    let estimatedDiscount: Double
 
-    // MARK: - Delivery context (client-only; Android DataStore parity)
+    // MARK: - Delivery context
 
-    /// Delivery or pickup. Captured at init from `OrderingModeStore`; Checkout
-    /// has no selector (Android parity), but the address sheet can update the
-    /// address while checkout is open.
     private(set) var orderingMode: OrderingMode
     private(set) var hostelAddress: HostelAddress
-    /// Optional "special instructions" free text (Android section 03).
     var specialInstructions = ""
 
     let cart: Cart
@@ -92,23 +98,22 @@ final class CheckoutViewModel {
     private var userPhone: String?
     private let now: @Sendable () -> Date
 
-    /// Sheet waits have no intrinsic timeout: if the native sheet is killed
-    /// or its delegate never fires, abandon the wait so the user isn't stuck.
-    /// Razorpay UPI/bank flows can legitimately take minutes, hence 300s.
     private static let sheetTimeout: Duration = .seconds(300)
     private let slotTimeout: Duration
     private var sheetTimeoutTask: Task<Void, Never>?
 
-    /// Order placed but payment not yet verified (retry cancels it first,
-    /// mirroring Android's stale-order cancellation).
     private var pendingOrderId: String?
-    /// Sheet succeeded but server verification has not (yet). Retained so a
-    /// verify-timeout/network-loss can be retried as a re-verify of the SAME
-    /// order — cancelling here could cancel an order the server already
-    /// captured payment for.
+    private var pendingGroup: CheckoutGroup?
     private var pendingVerification: (order: Order, request: PaymentVerificationRequest)?
+    private var pendingGroupVerification: (group: CheckoutGroup, request: GroupPaymentVerificationRequest)?
+    private var batchSessionId = UUID().uuidString
+    private var loggedAbandonment = false
 
     nonisolated static let istTimeZone = TimeZone(identifier: "Asia/Kolkata") ?? .current
+
+    private var primaryOutletId: String {
+        cart.sections.first?.outletId ?? cart.outletId
+    }
 
     init(
         cart: Cart,
@@ -119,7 +124,9 @@ final class CheckoutViewModel {
         now: @escaping @Sendable () -> Date = { Date() },
         slotTimeout: Duration = .seconds(15),
         orderingMode: OrderingMode = .pickup,
-        hostelAddress: HostelAddress = HostelAddress()
+        hostelAddress: HostelAddress = HostelAddress(),
+        appliedRewardRuleId: String? = nil,
+        estimatedDiscount: Double = 0
     ) {
         self.cart = cart
         self.repository = repository
@@ -130,21 +137,29 @@ final class CheckoutViewModel {
         self.slotTimeout = slotTimeout
         self.orderingMode = orderingMode
         self.hostelAddress = hostelAddress
+        self.appliedRewardRuleId = appliedRewardRuleId
+        self.estimatedDiscount = estimatedDiscount
+
         let dates = Self.dateOptions(now: now())
+        let defaultDate = dates.first?.value ?? Self.isoDate(now(), timeZone: Self.istTimeZone)
         self.availableDates = dates
-        self.selectedDate = dates.first?.value ?? Self.isoDate(now(), timeZone: Self.istTimeZone)
+        self.selectedDate = defaultDate
+
+        var initialSlots: [String: OutletSlotSelectionState] = [:]
+        for section in cart.sections {
+            initialSlots[section.outletId] = OutletSlotSelectionState(selectedDate: defaultDate)
+        }
+        if initialSlots.isEmpty && !cart.outletId.isEmpty {
+            initialSlots[cart.outletId] = OutletSlotSelectionState(selectedDate: defaultDate)
+        }
+        self.outletSlots = initialSlots
     }
 
-    // MARK: - Delivery context
+    // MARK: - Delivery & Summary Helpers
 
     var isDelivery: Bool { orderingMode == .delivery }
-
-    /// Delivery requires hostel + block + room before placing. Mirrors
-    /// Android's `orderingMode == DELIVERY && !hostelAddress.isComplete`.
     var needsHostelAddress: Bool { isDelivery && !hostelAddress.isComplete }
 
-    /// Delivery instructions + free-text note, composed exactly like Android's
-    /// checkout (`"<address> | <note>"`); pickup sends only the free text.
     var combinedInstructions: String {
         guard isDelivery else {
             return specialInstructions.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -152,40 +167,59 @@ final class CheckoutViewModel {
         return hostelAddress.combinedInstructions(with: specialInstructions)
     }
 
-    /// Primary CTA copy — Android's precedence: missing address, then slot.
+    var estimatedPayableTotal: Double {
+        max(0, cart.subtotal - estimatedDiscount) + cart.tax
+    }
+
+    var allOutletsHaveValidSlots: Bool {
+        let requiredIds = cart.sections.isEmpty ? (cart.outletId.isEmpty ? [] : [cart.outletId]) : cart.sections.map(\.outletId)
+        guard !requiredIds.isEmpty else { return false }
+        for outletId in requiredIds {
+            guard let state = outletSlots[outletId],
+                  let slot = state.selectedSlot,
+                  slot.date == state.selectedDate else {
+                return false
+            }
+        }
+        return true
+    }
+
     var placeOrderButtonTitle: String {
+        if cart.hasUnavailableItems { return "Items Unavailable" }
         if needsHostelAddress { return "Add Hostel Address" }
-        if selectedSlot == nil { return "Select a Pickup Slot" }
+        if !allOutletsHaveValidSlots {
+            return cart.isMultiOutlet ? "Select Slots for All Stalls" : "Select a Pickup Slot"
+        }
         return "Place Order"
     }
 
-    func updateOrderingMode(_ mode: OrderingMode) {
-        orderingMode = mode
+    func updateOrderingMode(_ mode: OrderingMode) { orderingMode = mode }
+    func updateHostelAddress(_ address: HostelAddress) { hostelAddress = address }
+    func updateUserPhone(_ phone: String?) { userPhone = phone }
+
+    var isPendingVerification: Bool {
+        pendingVerification != nil || pendingGroupVerification != nil
     }
 
-    func updateHostelAddress(_ address: HostelAddress) {
-        hostelAddress = address
+    var pendingVerificationOrderId: String? {
+        pendingVerification?.order.id ?? pendingGroupVerification?.group.orders.first?.id
     }
-
-    func updateUserPhone(_ phone: String?) {
-        userPhone = phone
-    }
-
-    var isPendingVerification: Bool { pendingVerification != nil }
-    var pendingVerificationOrderId: String? { pendingVerification?.order.id }
 
     var canPlaceOrder: Bool {
-        guard !cart.isEmpty, let slot = selectedSlot, slot.date == selectedDate else { return false }
-        guard !needsHostelAddress else { return false }
+        guard !cart.isEmpty, !cart.hasUnavailableItems else { return false }
+        guard !needsHostelAddress, allOutletsHaveValidSlots else { return false }
         switch flowState {
         case .placing, .verifying, .awaitingPayment: return false
         default: return true
         }
     }
 
+    func state(forOutlet outletId: String) -> OutletSlotSelectionState {
+        outletSlots[outletId] ?? OutletSlotSelectionState(selectedDate: selectedDate)
+    }
+
     // MARK: - Dates & slots (4 days, IST filtering, stale-response guard)
 
-    /// Today + the next three days, in IST — the same window Android shows.
     nonisolated static func dateOptions(
         now: Date,
         timeZone: TimeZone = istTimeZone
@@ -227,7 +261,6 @@ final class CheckoutViewModel {
         return formatter.string(from: date)
     }
 
-    /// Minutes since midnight for a backend "HH:mm[:ss]" time string.
     nonisolated static func startMinutes(_ raw: String) -> Int? {
         let head = raw.trimmingCharacters(in: .whitespaces)
             .prefix { $0.isNumber || $0 == ":" }
@@ -247,8 +280,6 @@ final class CheckoutViewModel {
         return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
     }
 
-    /// Expired slots are hidden for today (IST). Future dates are untouched;
-    /// times that cannot be parsed are dropped rather than shown as valid.
     nonisolated static func validSlots(
         _ slots: [PickupSlot],
         date: String,
@@ -262,7 +293,6 @@ final class CheckoutViewModel {
         }
     }
 
-    /// First non-full slot, with Android's 15-minute lead time for today.
     nonisolated static func defaultSlot(
         in slots: [PickupSlot],
         date: String,
@@ -276,53 +306,105 @@ final class CheckoutViewModel {
             .min { (startMinutes($0.startTime) ?? Int.max) < (startMinutes($1.startTime) ?? Int.max) }
     }
 
+    // Single-outlet convenience methods (also update primary outlet entry)
     func loadSlots() async {
-        let requested = selectedDate
-        slotsState = .loading
+        await loadSlots(forOutlet: primaryOutletId)
+    }
+
+    func retrySlots() async {
+        await retrySlots(forOutlet: primaryOutletId)
+    }
+
+    func selectDate(_ date: String) async {
+        await selectDate(date, forOutlet: primaryOutletId)
+    }
+
+    func selectSlot(_ slot: PickupSlot) {
+        selectSlot(slot, forOutlet: primaryOutletId)
+    }
+
+    // Multi-outlet slot loaders
+    func loadAllSlots() async {
+        let targetIds = cart.sections.isEmpty ? [cart.outletId] : cart.sections.map(\.outletId)
+        await withTaskGroup(of: Void.self) { group in
+            for outletId in targetIds where !outletId.isEmpty {
+                group.addTask { @MainActor [weak self] in
+                    await self?.loadSlots(forOutlet: outletId)
+                }
+            }
+        }
+    }
+
+    func loadSlots(forOutlet outletId: String) async {
+        var current = outletSlots[outletId] ?? OutletSlotSelectionState(selectedDate: selectedDate)
+        let requested = current.selectedDate
+        current.slotsState = .loading
+        outletSlots[outletId] = current
+        syncPrimarySlotPropertiesIfNeeded(outletId: outletId)
+
         let orders = repository.orders
         let timeout = slotTimeout
         do {
             let fetched = try await Self.fetchSlots(
                 orders: orders,
-                outletId: cart.outletId,
+                outletId: outletId,
                 date: requested,
                 timeout: timeout
             )
-            // Discard a response that arrived after the user changed dates.
-            guard requested == selectedDate else { return }
+            guard outletSlots[outletId]?.selectedDate == requested else { return }
             let valid = Self.validSlots(fetched, date: requested, now: now())
-            slots = valid
-            slotsState = valid.isEmpty ? .empty : .loaded(valid)
-            if selectedSlot == nil,
+            var next = outletSlots[outletId] ?? OutletSlotSelectionState(selectedDate: requested)
+            next.slots = valid
+            next.slotsState = valid.isEmpty ? .empty : .loaded(valid)
+            if next.selectedSlot == nil,
                let first = Self.defaultSlot(in: valid, date: requested, now: now()) {
-                selectedSlot = first
+                next.selectedSlot = first
             }
+            outletSlots[outletId] = next
         } catch is CancellationError {
-            guard requested == selectedDate else { return }
-            slotsState = .idle
+            guard outletSlots[outletId]?.selectedDate == requested else { return }
+            outletSlots[outletId]?.slotsState = .idle
         } catch {
-            guard requested == selectedDate else { return }
-            slotsState = .error(message: error.localizedDescription)
+            guard outletSlots[outletId]?.selectedDate == requested else { return }
+            outletSlots[outletId]?.slotsState = .error(message: error.localizedDescription)
         }
+        syncPrimarySlotPropertiesIfNeeded(outletId: outletId)
     }
 
-    func retrySlots() async {
-        slotsState = .idle
-        await loadSlots()
+    func retrySlots(forOutlet outletId: String) async {
+        outletSlots[outletId]?.slotsState = .idle
+        syncPrimarySlotPropertiesIfNeeded(outletId: outletId)
+        await loadSlots(forOutlet: outletId)
     }
 
-    func selectDate(_ date: String) async {
-        guard date != selectedDate else { return }
-        selectedDate = date
-        selectedSlot = nil
-        slots = []
-        slotsState = .idle
-        await loadSlots()
+    func selectDate(_ date: String, forOutlet outletId: String) async {
+        let existing = outletSlots[outletId] ?? OutletSlotSelectionState(selectedDate: selectedDate)
+        guard date != existing.selectedDate else { return }
+        outletSlots[outletId] = OutletSlotSelectionState(
+            selectedDate: date,
+            slotsState: .idle,
+            slots: [],
+            selectedSlot: nil
+        )
+        syncPrimarySlotPropertiesIfNeeded(outletId: outletId)
+        await loadSlots(forOutlet: outletId)
     }
 
-    func selectSlot(_ slot: PickupSlot) {
-        guard slot.isSelectable, slot.date == selectedDate else { return }
-        selectedSlot = slot
+    func selectSlot(_ slot: PickupSlot, forOutlet outletId: String) {
+        let currentDate = outletSlots[outletId]?.selectedDate ?? selectedDate
+        guard slot.isSelectable, slot.date == currentDate else { return }
+        var state = outletSlots[outletId] ?? OutletSlotSelectionState(selectedDate: currentDate)
+        state.selectedSlot = slot
+        outletSlots[outletId] = state
+        syncPrimarySlotPropertiesIfNeeded(outletId: outletId)
+    }
+
+    private func syncPrimarySlotPropertiesIfNeeded(outletId: String) {
+        guard outletId == primaryOutletId, let primary = outletSlots[outletId] else { return }
+        selectedDate = primary.selectedDate
+        slotsState = primary.slotsState
+        slots = primary.slots
+        selectedSlot = primary.selectedSlot
     }
 
     private nonisolated static func fetchSlots(
@@ -347,42 +429,53 @@ final class CheckoutViewModel {
         }
     }
 
-    // MARK: - Placement
+    // MARK: - Placement & Unified Payment
 
     func placeOrder() async {
         guard !cart.isEmpty else { return }
-        guard let slot = selectedSlot else { return }
-        // Defensive: never submit a slot from a different date.
-        guard slot.date == selectedDate else {
-            selectedSlot = nil
-            flowState = .error(message: "Please select a pickup slot for the selected date.")
+        if cart.hasUnavailableItems {
+            flowState = .error(message: "Some items or stalls in your cart are unavailable.")
             return
         }
-        // Retry is only allowed from terminal failure states.
+
+        // Validate every outlet slot selection matches its active date.
+        let requiredIds = cart.sections.isEmpty ? [cart.outletId] : cart.sections.map(\.outletId)
+        for outletId in requiredIds {
+            guard let state = outletSlots[outletId], let slot = state.selectedSlot else { return }
+            if slot.date != state.selectedDate {
+                outletSlots[outletId]?.selectedSlot = nil
+                syncPrimarySlotPropertiesIfNeeded(outletId: outletId)
+                flowState = .error(message: "Please select a pickup slot for the selected date.")
+                return
+            }
+        }
+
         switch flowState {
         case .idle, .error, .paymentCancelled: break
         default: return
         }
-        // A verify-stage failure must re-verify the SAME order — even via the
-        // main button. Cancelling here could cancel captured payment.
-        if case .error = flowState, pendingVerification != nil {
+
+        if case .error = flowState, isPendingVerification {
             await retryVerification()
             return
         }
-        // Android blocks placement until the delivery address is complete.
-        // The CTA normally opens the address sheet first; this guards direct
-        // calls (e.g. retry paths) and keeps the backend call impossible.
+
         if needsHostelAddress {
             flowState = .error(message: "Please add your hostel delivery address before placing the order.")
             return
         }
 
+        if cart.isMultiOutlet || appliedRewardRuleId != nil {
+            await placeMultiOutletBatchOrder()
+        } else {
+            await placeSingleOutletOrder()
+        }
+    }
+
+    private func placeSingleOutletOrder() async {
+        guard let slot = selectedSlot else { return }
         flowState = .placing
         do {
-            // Cancel a stale order from a previous failed attempt first.
-            // Best-effort by design (Android does the same): if the cancel
-            // fails, the stale order lingers server-side but the new placement
-            // still proceeds.
             if let stale = pendingOrderId {
                 _ = try? await repository.orders.cancelOrder(
                     orderId: stale,
@@ -391,7 +484,6 @@ final class CheckoutViewModel {
                 pendingOrderId = nil
             }
 
-            // Authoritative backend sync before placing (never blind-submit).
             try await repository.cart.pushToBackend()
             let cartId = try await repository.orders.backendCartId()
             let order = try await repository.orders.placeOrder(
@@ -405,18 +497,18 @@ final class CheckoutViewModel {
                 try? await repository.cart.clearCart()
                 pendingOrderId = nil
                 flowState = .success(order: order)
+                await logCheckoutCompleted(subtotal: order.subtotal, orderCount: 1, groupId: order.checkoutGroupId)
                 return
             }
 
             pendingOrderId = order.id
-            pendingVerification = nil // fresh order, previous verify context is stale
+            pendingVerification = nil
             flowState = .awaitingPayment(order: order)
 
             let details: RazorpayOrderDetails
             do {
                 details = try await repository.payments.createRazorpayOrder(orderId: order.id)
             } catch {
-                // Order is kept (unpaid); retry cancels it first (Android parity).
                 flowState = .error(message: "Payment setup failed: \(error.localizedDescription)")
                 return
             }
@@ -443,10 +535,9 @@ final class CheckoutViewModel {
                 )
                 pendingVerification = (order, request)
                 flowState = .verifying(order: order)
-                try await verifyPayment(order: order, request: request)
+                try await verifySinglePayment(order: order, request: request)
 
             case .cancelled:
-                // Order remains, cart intact — user can retry or pay later.
                 flowState = .paymentCancelled(orderId: order.id)
 
             case .failed(let message):
@@ -459,8 +550,108 @@ final class CheckoutViewModel {
         }
     }
 
-    /// User escape hatch while waiting on the sheet: abandon the wait and
-    /// keep the order + cart intact for a later retry.
+    private func placeMultiOutletBatchOrder() async {
+        flowState = .placing
+        do {
+            if let staleGroup = pendingGroup {
+                for staleOrder in staleGroup.orders where staleOrder.status == .created || staleOrder.status == .placed {
+                    _ = try? await repository.orders.cancelChildOrder(
+                        orderId: staleOrder.id,
+                        reason: "Payment retried or cancelled by user"
+                    )
+                }
+                pendingGroup = nil
+                batchSessionId = UUID().uuidString
+            }
+
+            try await repository.cart.pushToBackend()
+            let cartMap = try await repository.orders.backendCartIdsByOutlet()
+
+            let selections: [BatchCheckoutSlotSelection] = try cart.sections.map { section in
+                guard let cartId = cartMap[section.outletId] ?? cartMap[""],
+                      let slot = outletSlots[section.outletId]?.selectedSlot else {
+                    throw AppError.message("Missing slot or synced cart for \(section.outletName).")
+                }
+                return BatchCheckoutSlotSelection(
+                    cartId: cartId,
+                    outletId: section.outletId,
+                    pickupSlotId: slot.id,
+                    specialInstructions: combinedInstructions.isEmpty ? nil : combinedInstructions
+                )
+            }
+
+            // Hold all selected slots before batch order creation.
+            try await repository.orders.reservePickupSlots(selections)
+
+            let group = try await repository.orders.placeOrdersBatch(
+                selections: selections,
+                paymentMethod: paymentMethod,
+                clientSessionId: batchSessionId,
+                rewardRuleId: appliedRewardRuleId
+            )
+
+            guard let leadOrder = group.orders.first else {
+                throw AppError.message("No child orders were returned for checkout.")
+            }
+
+            if paymentMethod == .payAtCounter {
+                try? await repository.cart.clearCart()
+                pendingGroup = nil
+                completedCheckoutGroup = group
+                flowState = .success(order: leadOrder)
+                await logCheckoutCompleted(subtotal: group.total, orderCount: group.orders.count, groupId: group.id)
+                return
+            }
+
+            pendingGroup = group
+            pendingGroupVerification = nil
+            flowState = .awaitingPayment(order: leadOrder)
+
+            let details: RazorpayOrderDetails
+            do {
+                details = try await repository.payments.createRazorpayOrder(checkoutGroupId: group.id)
+            } catch {
+                flowState = .error(message: "Payment setup failed: \(error.localizedDescription)")
+                return
+            }
+
+            armSheetTimeout(for: leadOrder.id)
+            let sheetResult = await sheet.pay(
+                keyId: details.keyId,
+                amountPaise: details.amount,
+                currency: details.currency,
+                razorpayOrderId: details.razorpayOrderId,
+                outletName: cart.isMultiOutlet ? "Crave (\(cart.outletCount) Stalls)" : cart.outletName,
+                email: userEmail,
+                phone: userPhone
+            )
+            disarmSheetTimeout()
+
+            switch sheetResult {
+            case .success(let paymentId, let rzOrderId, let signature):
+                let request = GroupPaymentVerificationRequest(
+                    checkoutGroupId: group.id,
+                    razorpayOrderId: rzOrderId,
+                    razorpayPaymentId: paymentId,
+                    razorpaySignature: signature
+                )
+                pendingGroupVerification = (group, request)
+                flowState = .verifying(order: leadOrder)
+                try await verifyGroupPayment(group: group, request: request)
+
+            case .cancelled:
+                flowState = .paymentCancelled(orderId: leadOrder.id)
+
+            case .failed(let message):
+                flowState = .error(message: message)
+            }
+        } catch is CancellationError {
+            flowState = .idle
+        } catch {
+            flowState = .error(message: error.localizedDescription)
+        }
+    }
+
     func cancelAwaitingPayment() {
         guard case .awaitingPayment(let order) = flowState else { return }
         disarmSheetTimeout()
@@ -468,13 +659,26 @@ final class CheckoutViewModel {
         flowState = .paymentCancelled(orderId: order.id)
     }
 
+    func logCheckoutAbandonedIfNeeded() async {
+        if case .success = flowState { return }
+        guard !loggedAbandonment, !cart.isEmpty else { return }
+        loggedAbandonment = true
+        await repository.cartIntelligence.logEvent(
+            CartAnalyticsEventPayload(
+                eventType: .checkoutAbandoned,
+                checkoutGroupId: pendingGroup?.id,
+                cartSubtotal: cart.subtotal,
+                cartItemCount: cart.totalItems,
+                outletCount: cart.outletCount
+            )
+        )
+    }
+
     private func armSheetTimeout(for orderId: String) {
         disarmSheetTimeout()
         sheetTimeoutTask = Task { [weak self] in
             try? await Task.sleep(for: Self.sheetTimeout)
             guard let self, !Task.isCancelled else { return }
-            // Only fire if still waiting on the same order; a completed sheet
-            // disarms first, and a late delegate resolves to `.cancelled`.
             guard case .awaitingPayment(let waiting) = self.flowState,
                   waiting.id == orderId else { return }
             self.sheet.abandon()
@@ -487,36 +691,66 @@ final class CheckoutViewModel {
         sheetTimeoutTask = nil
     }
 
-    /// Server-side verification + post-payment cleanup. Throws on failure so
-    /// the caller lands in `.error` WITH `pendingVerification` retained for
-    /// an idempotent re-verify retry.
-    private func verifyPayment(order: Order, request: PaymentVerificationRequest) async throws {
+    private func verifySinglePayment(order: Order, request: PaymentVerificationRequest) async throws {
         try await repository.payments.verifyRazorpayPayment(request)
         try? await repository.cart.clearCart()
         pendingOrderId = nil
         pendingVerification = nil
         flowState = .success(order: order)
+        await logCheckoutCompleted(subtotal: order.total, orderCount: 1, groupId: order.checkoutGroupId)
     }
 
-    /// Re-verify the same order after a verify-stage failure (timeout,
-    /// network loss, backend error). Never cancels: the server may already
-    /// have captured payment.
+    private func verifyGroupPayment(group: CheckoutGroup, request: GroupPaymentVerificationRequest) async throws {
+        try await repository.payments.verifyRazorpayGroupPayment(request)
+        try? await repository.cart.clearCart()
+        pendingGroup = nil
+        pendingGroupVerification = nil
+        completedCheckoutGroup = group
+        if let lead = group.orders.first {
+            flowState = .success(order: lead)
+        }
+        await logCheckoutCompleted(subtotal: group.total, orderCount: group.orders.count, groupId: group.id)
+    }
+
+    private func logCheckoutCompleted(subtotal: Double, orderCount: Int, groupId: String?) async {
+        await repository.cartIntelligence.logEvent(
+            CartAnalyticsEventPayload(
+                eventType: .checkoutCompleted,
+                checkoutGroupId: groupId,
+                cartSubtotal: subtotal,
+                cartItemCount: cart.totalItems,
+                outletCount: orderCount
+            )
+        )
+    }
+
     func retryVerification() async {
-        guard case .error = flowState, let pending = pendingVerification else { return }
-        flowState = .verifying(order: pending.order)
-        do {
-            try await verifyPayment(order: pending.order, request: pending.request)
-        } catch is CancellationError {
-            flowState = .idle
-        } catch {
-            flowState = .error(message: error.localizedDescription)
+        if case .error = flowState, let pending = pendingVerification {
+            flowState = .verifying(order: pending.order)
+            do {
+                try await verifySinglePayment(order: pending.order, request: pending.request)
+            } catch is CancellationError {
+                flowState = .idle
+            } catch {
+                flowState = .error(message: error.localizedDescription)
+            }
+            return
+        }
+        if case .error = flowState, let pendingGroupVerify = pendingGroupVerification,
+           let lead = pendingGroupVerify.group.orders.first {
+            flowState = .verifying(order: lead)
+            do {
+                try await verifyGroupPayment(group: pendingGroupVerify.group, request: pendingGroupVerify.request)
+            } catch is CancellationError {
+                flowState = .idle
+            } catch {
+                flowState = .error(message: error.localizedDescription)
+            }
         }
     }
 
     func retryAfterError() async {
-        // A verify-stage failure retries verification of the same order;
-        // anything earlier re-places (cancelling the stale order first).
-        if case .error = flowState, pendingVerification != nil {
+        if case .error = flowState, isPendingVerification {
             await retryVerification()
             return
         }
