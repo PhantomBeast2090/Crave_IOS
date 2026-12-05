@@ -129,3 +129,88 @@ final class DietaryMappingTests: XCTestCase {
         }
     }
 }
+
+/// Cross-outlet category matching: clicking "Chicken Roll" or "Biryani"
+/// must find dishes across every campus outlet regardless of how each outlet
+/// titled its own category, while enforcing dietary safety.
+final class CategoryOutletMatcherTests: XCTestCase {
+    private func dish(
+        id: String,
+        name: String,
+        outletId: String,
+        outletName: String,
+        category: String,
+        isVeg: Bool,
+        price: Double = 90
+    ) -> FoodItem {
+        FoodItem(
+            id: id,
+            name: name,
+            description: "",
+            imageUrl: nil,
+            price: price,
+            outletId: outletId,
+            outletName: outletName,
+            category: category,
+            isVeg: isVeg,
+            isAvailable: true,
+            prepTimeMinutes: 10,
+            rating: 0,
+            totalReviews: 0,
+            ingredients: [],
+            customizations: [],
+            tags: [],
+            calories: nil,
+            isPopular: false,
+            isRecommended: false
+        )
+    }
+
+    func testChickenRollFindsDishesAcrossMultipleOutletsWithoutFalsePositives() {
+        let catalog = [
+            dish(id: "g1", name: "BBQ Chicken Roll", outletId: "o-gfp", outletName: "Google Food Park", category: "Chicken Roll", isVeg: false),
+            dish(id: "e1", name: "Chicken Tikka Roll", outletId: "o-ev", outletName: "Evergreen - Java Green", category: "Non-Veg Roll", isVeg: false),
+            dish(id: "b1", name: "Peri Chicken Roll", outletId: "o-butty", outletName: "Butty", category: "Roll - Additional Menu", isVeg: false),
+            dish(id: "v1", name: "Veg Paneer Roll", outletId: "o-ev", outletName: "Evergreen - Java Green", category: "Veg Roll", isVeg: true),
+            dish(id: "bir1", name: "Chicken Biryani", outletId: "o-ev", outletName: "Evergreen - Java Green", category: "Biryani", isVeg: false),
+        ]
+
+        let sections = CategoryOutletMatcher.groupByOutlet(categoryName: "Chicken Roll", allDishes: catalog)
+        XCTAssertEqual(sections.count, 3)
+        XCTAssertEqual(
+            Set(sections.map(\.outletName)),
+            ["Google Food Park", "Evergreen - Java Green", "Butty"]
+        )
+        let matchedIds = Set(sections.flatMap(\.dishes).map(\.id))
+        XCTAssertEqual(matchedIds, ["g1", "e1", "b1"])
+        XCTAssertFalse(matchedIds.contains("v1"), "Veg Roll must not appear in Chicken Roll")
+        XCTAssertFalse(matchedIds.contains("bir1"), "Chicken Biryani must not appear in Chicken Roll")
+    }
+
+    func testVegRollMatchesAcrossOutletsAndExcludesNonVeg() {
+        let catalog = [
+            dish(id: "v1", name: "Paneer Roll", outletId: "o1", outletName: "Google Food Park", category: "Veg Roll", isVeg: true),
+            dish(id: "v2", name: "Aloo Veg Roll", outletId: "o2", outletName: "Butty", category: "Veg / Special Roll", isVeg: true),
+            dish(id: "nv1", name: "Veg Egg Chicken Roll", outletId: "o2", outletName: "Butty", category: "Non-Veg Roll", isVeg: false),
+        ]
+
+        let sections = CategoryOutletMatcher.groupByOutlet(categoryName: "Veg Roll", allDishes: catalog)
+        XCTAssertEqual(sections.count, 2)
+        XCTAssertEqual(Set(sections.flatMap(\.dishes).map(\.id)), ["v1", "v2"])
+    }
+
+    func testMomosAndShawarmaSynonymsSpanMultipleOutlets() {
+        let catalog = [
+            dish(id: "m1", name: "Veg Steamed Momos", outletId: "o1", outletName: "Butty", category: "Momo's", isVeg: true),
+            dish(id: "m2", name: "Paneer Fried Momos", outletId: "o2", outletName: "S.R. Chat & Juice", category: "Momos / Omelet", isVeg: true),
+            dish(id: "s1", name: "Classic Chicken Shawarma", outletId: "o3", outletName: "Google Food Park", category: "Shawarma", isVeg: false),
+            dish(id: "s2", name: "Spicy Kabab Shawarma", outletId: "o1", outletName: "Butty", category: "Kabab Shawarma", isVeg: false),
+        ]
+
+        let momoSections = CategoryOutletMatcher.groupByOutlet(categoryName: "Momo's", allDishes: catalog)
+        XCTAssertEqual(momoSections.count, 2)
+
+        let shawarmaSections = CategoryOutletMatcher.groupByOutlet(categoryName: "Shawarma", allDishes: catalog)
+        XCTAssertEqual(shawarmaSections.count, 2)
+    }
+}

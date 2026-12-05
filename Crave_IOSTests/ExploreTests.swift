@@ -879,3 +879,111 @@ final class CraveMotionAndHomeTests: XCTestCase {
         XCTAssertEqual(HomeCampaignSlot.current(for: night), .night)
     }
 }
+
+// MARK: - Soft-Depth Elevation & Radius Hierarchy Tests
+
+@MainActor
+final class CraveElevationTests: XCTestCase {
+    func testElevationLevelsScaleMonotonicallyAcrossPrimaryTiers() {
+        XCTAssertEqual(CraveElevationLevel.level0.contactRadius, 0)
+        XCTAssertEqual(CraveElevationLevel.level0.ambientRadius, 0)
+        XCTAssertEqual(CraveElevationLevel.level0.ambientOpacity, 0)
+
+        XCTAssertLessThan(CraveElevationLevel.level1.ambientRadius, CraveElevationLevel.level2.ambientRadius)
+        XCTAssertLessThan(CraveElevationLevel.level2.ambientRadius, CraveElevationLevel.level3.ambientRadius)
+        XCTAssertLessThan(CraveElevationLevel.level1.ambientY, CraveElevationLevel.level2.ambientY)
+        XCTAssertLessThan(CraveElevationLevel.level2.ambientY, CraveElevationLevel.level3.ambientY)
+        XCTAssertLessThan(CraveElevationLevel.level1.contactOpacity, CraveElevationLevel.level3.contactOpacity)
+
+        // Pressed / active state compresses ambient travel while retaining contact grounding.
+        XCTAssertGreaterThan(CraveElevationLevel.level4.contactRadius, 0)
+        XCTAssertLessThan(CraveElevationLevel.level4.ambientY, CraveElevationLevel.level1.ambientY)
+    }
+
+    func testSemanticRadiusHierarchyIncreasesFromControlsToFloatingChrome() {
+        XCTAssertLessThan(GagShapes.radiusControl, GagShapes.radiusButton)
+        XCTAssertLessThan(GagShapes.radiusButton, GagShapes.radiusCard)
+        XCTAssertLessThan(GagShapes.radiusCard, GagShapes.radiusLargeCard)
+        XCTAssertLessThan(GagShapes.radiusLargeCard, GagShapes.radiusSheet)
+        XCTAssertLessThanOrEqual(GagShapes.radiusSheet, GagShapes.radiusFloatingNav)
+    }
+}
+
+// MARK: - QuickAdd Stepper Bar State Machine Tests
+
+@MainActor
+final class QuickAddStepperTests: XCTestCase {
+    func testQuickAddAndDecrementTransitionZeroOneTwoAndBackToZero() async {
+        let fakeCart = FakeCart()
+        let dish = Fixtures.foodItem(id: "dosa-1", name: "Masala Dosa", outletId: "outlet-1", outletName: "Java Green", price: 70)
+        let helper = QuickAddHelper(repository: fakeCart)
+
+        XCTAssertEqual(helper.quantity(for: dish.id), 0)
+
+        helper.quickAdd(dish)
+        await waitUntil { helper.quantity(for: dish.id) == 1 }
+        XCTAssertEqual(helper.quantity(for: dish.id), 1)
+
+        helper.quickAdd(dish)
+        await waitUntil { helper.quantity(for: dish.id) == 2 }
+        XCTAssertEqual(helper.quantity(for: dish.id), 2)
+
+        helper.decrement(dish)
+        await waitUntil { helper.quantity(for: dish.id) == 1 }
+        XCTAssertEqual(helper.quantity(for: dish.id), 1)
+
+        helper.decrement(dish)
+        await waitUntil { helper.quantity(for: dish.id) == 0 }
+        XCTAssertEqual(helper.quantity(for: dish.id), 0)
+        XCTAssertNil(helper.errorMessage)
+    }
+
+    func testRequiredCustomizationOpensDetailWhenZeroAndStepsWhenInCart() async {
+        let fakeCart = FakeCart()
+        let required = FoodCustomization(
+            id: "size", name: "Size",
+            options: [CustomizationOption(id: "reg", name: "Regular", extraPrice: 0)],
+            isRequired: true, maxSelections: 1
+        )
+        let customizedDish = Fixtures.foodItem(
+            id: "biryani-1", name: "Chicken Biryani",
+            outletId: "outlet-1", outletName: "Evergreen",
+            price: 150, customizations: [required]
+        )
+
+        let helper = QuickAddHelper(repository: fakeCart)
+        helper.quickAdd(customizedDish)
+        XCTAssertEqual(helper.detailItem?.id, customizedDish.id)
+        XCTAssertEqual(helper.quantity(for: customizedDish.id), 0)
+
+        // When a cart line already exists for this dish, `+` / `-` steps its quantity directly.
+        fakeCart.cart = Fixtures.cart(
+            outletId: "outlet-1", outletName: "Evergreen",
+            items: [Fixtures.cartItem(id: "line-1", foodItemId: "biryani-1", foodName: "Chicken Biryani", outletId: "outlet-1", price: 150, quantity: 1)]
+        )
+        let helperWithExisting = QuickAddHelper(repository: fakeCart)
+        await waitUntil { helperWithExisting.quantity(for: customizedDish.id) == 1 }
+
+        helperWithExisting.quickAdd(customizedDish)
+        await waitUntil { helperWithExisting.quantity(for: customizedDish.id) == 2 }
+        XCTAssertEqual(helperWithExisting.quantity(for: customizedDish.id), 2)
+    }
+
+    func testDifferentOutletAddsWithoutOverwritingPreviousOutlet() async {
+        let fakeCart = FakeCart()
+        fakeCart.cart = Fixtures.cart(
+            outletId: "outlet-1", outletName: "Java Green",
+            items: [Fixtures.cartItem(id: "line-1", foodItemId: "old-item", foodName: "Dosa", outletId: "outlet-1", price: 70, quantity: 1)]
+        )
+        let otherOutletDish = Fixtures.foodItem(id: "roll-2", name: "Chicken Roll", outletId: "outlet-2", outletName: "Google Food Park", price: 90)
+        let helper = QuickAddHelper(repository: fakeCart)
+        await waitUntil { helper.quantity(for: "old-item") == 1 }
+
+        helper.quickAdd(otherOutletDish)
+        await waitUntil { helper.quantity(for: otherOutletDish.id) == 1 }
+        XCTAssertEqual(helper.quantity(for: otherOutletDish.id), 1)
+        XCTAssertEqual(helper.quantity(for: "old-item"), 1)
+        XCTAssertNil(helper.pendingConflict)
+    }
+}
+

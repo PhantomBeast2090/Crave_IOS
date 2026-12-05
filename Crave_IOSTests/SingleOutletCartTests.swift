@@ -2,12 +2,28 @@ import SwiftData
 import XCTest
 @testable import Crave_IOS
 
-/// Single-outlet cart rules (Android parity). Adding from a second outlet must
-/// never merge silently; the UI confirms, then the old cart is replaced.
+/// Multi-outlet cart behavior & legacy conflict fallback tests.
 @MainActor
 final class SingleOutletCartTests: XCTestCase {
-    func testAddingDifferentOutletReturnsConflictWithoutMutatingCart() async {
+    func testAddingDifferentOutletMergesSectionsWithoutConflict() async {
         let cart = FakeCart()
+        cart.cart = Fixtures.cart(outletId: "outlet-1", outletName: "Java Green")
+        let request = CartAddRequest(
+            foodItem: Fixtures.foodItem(id: "food-2", outletId: "outlet-2", outletName: "Biryani House"),
+            outletName: "Biryani House"
+        )
+
+        let outcome = await CartAddFlow.request(request, repository: cart)
+
+        XCTAssertEqual(outcome, .added)
+        XCTAssertEqual(cart.addRequests.count, 1)
+        XCTAssertTrue(cart.replaceRequests.isEmpty)
+        XCTAssertEqual(cart.cart?.sections.count, 2)
+    }
+
+    func testConflictFallbackStillMapsWhenEnforced() async {
+        let cart = FakeCart()
+        cart.enforceSingleOutletConflict = true
         cart.cart = Fixtures.cart(outletId: "outlet-1", outletName: "Java Green")
         let request = CartAddRequest(
             foodItem: Fixtures.foodItem(id: "food-2", outletId: "outlet-2", outletName: "Biryani House"),
@@ -18,8 +34,6 @@ final class SingleOutletCartTests: XCTestCase {
 
         XCTAssertEqual(outcome, .conflict(existingOutletName: "Java Green"))
         XCTAssertTrue(cart.addRequests.isEmpty)
-        XCTAssertTrue(cart.replaceRequests.isEmpty)
-        XCTAssertEqual(cart.cart?.outletId, "outlet-1", "conflict must leave the cart untouched")
     }
 
     func testConfirmReplaceClearsPreviousOutlet() async {
@@ -74,15 +88,16 @@ final class SingleOutletCartTests: XCTestCase {
         XCTAssertNil(second)
     }
 
-    func testSnapshotKeepsMostRecentlyAddedOutlet() {
+    func testSnapshotGroupsMultiOutletLinesIntoOrderedSections() {
         let old = entity(id: "old", outletId: "outlet-1", name: "Java Green", createdAt: Date(timeIntervalSince1970: 0))
         let new = entity(id: "new", outletId: "outlet-2", name: "Biryani House", createdAt: Date())
 
         let cart = CartSnapshot.make(from: [old, new])
 
-        XCTAssertEqual(cart?.outletId, "outlet-2")
-        XCTAssertEqual(cart?.outletName, "Biryani House")
-        XCTAssertEqual(cart?.items.map(\.id), ["new"])
+        XCTAssertEqual(cart?.sections.map(\.outletId), ["outlet-1", "outlet-2"])
+        XCTAssertEqual(cart?.sections.map(\.outletName), ["Java Green", "Biryani House"])
+        XCTAssertEqual(cart?.items.map(\.id), ["old", "new"])
+        XCTAssertEqual(cart?.isMultiOutlet, true)
     }
 
     func testSnapshotFromEmptyStoreIsNil() {

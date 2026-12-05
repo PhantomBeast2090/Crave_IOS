@@ -16,11 +16,16 @@ final class FakeOrders: OrderRepository, @unchecked Sendable {
     var cancelError: Error?
     var slotToReturn: PickupSlot?
     var slotsByDate: [String: [PickupSlot]] = [:]
+    var slotsByOutletAndDate: [String: [PickupSlot]] = [:]
     var slotDelayNanoseconds: UInt64 = 0
     /// Optional configured order (tests that need items/status).
     var orderToReturn: Order?
     /// Instructions passed to each placement attempt (delivery composition).
     private(set) var placeInstructions: [String?] = []
+    var reserveSlotsError: Error?
+    private(set) var reservedSelections: [[BatchCheckoutSlotSelection]] = []
+    private(set) var placedBatchGroups: [CheckoutGroup] = []
+    var childCancelReasonById: [String: String] = [:]
     private var placeAttempts = 0
 
     private func makeOrder(id: String = UUID().uuidString) -> Order {
@@ -52,12 +57,105 @@ final class FakeOrders: OrderRepository, @unchecked Sendable {
         if slotDelayNanoseconds > 0 {
             try await Task.sleep(nanoseconds: slotDelayNanoseconds)
         }
+        if let slots = slotsByOutletAndDate["\(outletId)|\(date)"] { return slots }
         if let slots = slotsByDate[date] { return slots }
         if let slot = slotToReturn { return [slot] }
         return []
     }
 
     func backendCartId() async throws -> String { "cart-1" }
+
+    func backendCartIdsByOutlet() async throws -> [String: String] {
+        var map: [String: String] = [:]
+        for slotKey in slotsByOutletAndDate.keys {
+            let outlet = String(slotKey.split(separator: "|").first ?? "")
+            if !outlet.isEmpty { map[outlet] = "cart-\(outlet)" }
+        }
+        if map.isEmpty { return ["outlet-1": "cart-1"] }
+        return map
+    }
+
+    func reservePickupSlots(_ selections: [BatchCheckoutSlotSelection]) async throws {
+        reservedSelections.append(selections)
+        if let reserveSlotsError { throw reserveSlotsError }
+    }
+
+    func placeOrdersBatch(
+        selections: [BatchCheckoutSlotSelection],
+        paymentMethod: PaymentMethod,
+        clientSessionId: String,
+        rewardRuleId: String?
+    ) async throws -> CheckoutGroup {
+        placeAttempts += 1
+        if let placeError { throw placeError }
+        if placeFailureAtAttempt == placeAttempts {
+            throw AppError.message("placement failed")
+        }
+        let groupId = "group-\(placedBatchGroups.count + 1)"
+        let children = selections.enumerated().map { idx, sel in
+            let child = Order(
+                id: "child-\(idx + 1)-\(sel.outletId)",
+                orderNumber: "GAG-GRP-\(idx + 1)",
+                userId: "user-1",
+                vendorId: "vendor-\(idx + 1)",
+                outletId: sel.outletId,
+                outletName: "Outlet \(sel.outletId)",
+                items: [],
+                subtotal: 100,
+                tax: 5,
+                total: 105,
+                status: .placed,
+                pickupSlot: nil,
+                estimatedPrepMinutes: 10,
+                actualPrepMinutes: nil,
+                createdAt: "",
+                placedAt: nil,
+                acceptedAt: nil,
+                preparingAt: nil,
+                readyAt: nil,
+                pickedUpAt: nil,
+                cancelledAt: nil,
+                cancellationReason: nil,
+                paymentStatus: paymentMethod == .payAtCounter ? .pending : .pending,
+                paymentMethod: paymentMethod,
+                specialInstructions: sel.specialInstructions,
+                qrToken: nil,
+                checkoutGroupId: groupId
+            )
+            placedOrders.append(child)
+            return child
+        }
+        let group = CheckoutGroup(
+            id: groupId,
+            groupNumber: "CRAVE-GRP-\(placedBatchGroups.count + 1)",
+            userId: "user-1",
+            subtotal: Double(children.count) * 100,
+            discountAmount: rewardRuleId != nil ? 20 : 0,
+            tax: Double(children.count) * 5,
+            total: max(0, Double(children.count) * 100 - (rewardRuleId != nil ? 20 : 0)) + Double(children.count) * 5,
+            paymentMethod: paymentMethod,
+            paymentStatus: .pending,
+            status: CheckoutGroupStatus.aggregate(from: children),
+            orders: children,
+            createdAt: ""
+        )
+        placedBatchGroups.append(group)
+        return group
+    }
+
+    func getCheckoutGroup(id: String) async throws -> CheckoutGroup {
+        if let existing = placedBatchGroups.first(where: { $0.id == id }) {
+            return existing
+        }
+        throw AppError.message("group not found")
+    }
+
+    func cancelChildOrder(orderId: String, reason: String) async throws -> Order {
+        if let cancelError { throw cancelError }
+        cancelledIds.append(orderId)
+        childCancelReasonById[orderId] = reason
+        return makeOrder(id: orderId)
+    }
 
     func placeOrder(
         cartId: String,
@@ -100,6 +198,7 @@ final class FakeOrders: OrderRepository, @unchecked Sendable {
 
 final class FakePayments: PaymentRepository, @unchecked Sendable {
     var verifyCalls: [PaymentVerificationRequest] = []
+    var groupVerifyCalls: [GroupPaymentVerificationRequest] = []
     /// Fail the next `count` verify calls, then succeed.
     var verifyFailuresRemaining = 0
     /// Throw from create on exactly this 1-based attempt (nil = never).
@@ -115,8 +214,24 @@ final class FakePayments: PaymentRepository, @unchecked Sendable {
         return RazorpayOrderDetails(razorpayOrderId: "rzp-order-1", amount: 10500, keyId: "key-test", currency: "INR")
     }
 
+    func createRazorpayOrder(checkoutGroupId: String) async throws -> RazorpayOrderDetails {
+        createAttempts += 1
+        if createFailureAtAttempt == createAttempts {
+            throw AppError.message("create failed")
+        }
+        return RazorpayOrderDetails(razorpayOrderId: "rzp-group-\(checkoutGroupId)", amount: 21000, keyId: "key-test", currency: "INR")
+    }
+
     func verifyRazorpayPayment(_ request: PaymentVerificationRequest) async throws {
         verifyCalls.append(request)
+        if verifyFailuresRemaining > 0 {
+            verifyFailuresRemaining -= 1
+            throw AppError.message("verify timeout")
+        }
+    }
+
+    func verifyRazorpayGroupPayment(_ request: GroupPaymentVerificationRequest) async throws {
+        groupVerifyCalls.append(request)
         if verifyFailuresRemaining > 0 {
             verifyFailuresRemaining -= 1
             throw AppError.message("verify timeout")
@@ -132,6 +247,8 @@ final class FakeCart: CartRepository, @unchecked Sendable {
     var replaceRequests: [CartAddRequest] = []
     var addError: Error?
     var legacyNotice: String?
+    /// Legacy opt-in for unit testing `.conflict` mapping in `CartAddFlow`.
+    var enforceSingleOutletConflict = false
 
     func observeCart() -> AsyncStream<Cart?> {
         AsyncStream { $0.finish() }
@@ -141,25 +258,52 @@ final class FakeCart: CartRepository, @unchecked Sendable {
     func cartOutletId() async -> String? { cart?.outletId }
     func syncFromBackend() async throws {}
 
+    private func rebuildSnapshot(from lines: [CartItem], primaryOutletId: String, primaryOutletName: String) -> Cart {
+        let grouped = Dictionary(grouping: lines, by: \.outletId)
+        let orderedKeys = lines.reduce(into: [String]()) { acc, item in
+            if !acc.contains(item.outletId) { acc.append(item.outletId) }
+        }
+        let sections: [CartOutletSection] = orderedKeys.compactMap { oid in
+            guard let sectionItems = grouped[oid], !sectionItems.isEmpty else { return nil }
+            let totals = CartMath.totals(for: sectionItems)
+            let name = sectionItems.first(where: { !$0.outletName.isEmpty })?.outletName
+                ?? (oid == primaryOutletId ? primaryOutletName : "Outlet \(oid)")
+            return CartOutletSection(
+                outletId: oid,
+                outletName: name,
+                items: sectionItems,
+                subtotal: totals.subtotal,
+                tax: totals.tax,
+                total: totals.total,
+                estimatedPrepMinutes: max(5, sectionItems.count * 5)
+            )
+        }
+        return CartMath.snapshot(sections: sections)
+    }
+
     func addItem(_ request: CartAddRequest) async throws -> Cart {
         if let addError { throw addError }
-        if let cart, !cart.isEmpty, cart.outletId != request.foodItem.outletId {
+        if enforceSingleOutletConflict, let cart, !cart.isEmpty, cart.outletId != request.foodItem.outletId {
             throw CartError.differentOutlet(outletName: cart.outletName)
         }
         addRequests.append(request)
-        let updated = Fixtures.cart(
+        let newLine = CartItem(
+            id: "line-\(addRequests.count)",
+            foodItemId: request.foodItem.id,
+            foodName: request.foodItem.name,
+            foodImageUrl: request.foodItem.imageUrl,
             outletId: request.foodItem.outletId,
             outletName: request.outletName,
-            items: (cart?.items ?? []) + [
-                Fixtures.cartItem(
-                    id: "line-\(addRequests.count)",
-                    foodItemId: request.foodItem.id,
-                    foodName: request.foodItem.name,
-                    outletId: request.foodItem.outletId,
-                    price: request.foodItem.price,
-                    quantity: request.quantity
-                )
-            ]
+            price: request.foodItem.price,
+            quantity: request.quantity,
+            selectedCustomizations: request.customizations,
+            isVeg: request.foodItem.isVeg,
+            specialInstructions: request.specialInstructions
+        )
+        let updated = rebuildSnapshot(
+            from: (cart?.items ?? []) + [newLine],
+            primaryOutletId: request.foodItem.outletId,
+            primaryOutletName: request.outletName
         )
         cart = updated
         return updated
@@ -187,11 +331,42 @@ final class FakeCart: CartRepository, @unchecked Sendable {
     }
 
     func updateQuantity(cartItemId: String, quantity: Int) async throws -> Cart {
-        throw AppError.message("unimplemented in fake")
+        guard let cart else { throw AppError.message("unimplemented in fake") }
+        var lines = cart.items
+        guard let idx = lines.firstIndex(where: { $0.id == cartItemId }) else {
+            throw CartError.emptyCart
+        }
+        if quantity <= 0 {
+            lines.remove(at: idx)
+        } else {
+            let old = lines[idx]
+            lines[idx] = CartItem(
+                id: old.id, foodItemId: old.foodItemId, foodName: old.foodName,
+                foodImageUrl: old.foodImageUrl, outletId: old.outletId, price: old.price,
+                quantity: min(quantity, CartMath.maxQuantity),
+                selectedCustomizations: old.selectedCustomizations, isVeg: old.isVeg,
+                specialInstructions: old.specialInstructions
+            )
+        }
+        if lines.isEmpty {
+            self.cart = nil
+            throw CartError.emptyCart
+        }
+        let updated = rebuildSnapshot(from: lines, primaryOutletId: cart.outletId, primaryOutletName: cart.outletName)
+        self.cart = updated
+        return updated
     }
 
     func removeItem(cartItemId: String) async throws -> Cart {
-        throw AppError.message("unimplemented in fake")
+        guard let cart else { throw CartError.emptyCart }
+        let lines = cart.items.filter { $0.id != cartItemId }
+        if lines.isEmpty {
+            self.cart = nil
+            throw CartError.emptyCart
+        }
+        let updated = rebuildSnapshot(from: lines, primaryOutletId: cart.outletId, primaryOutletName: cart.outletName)
+        self.cart = updated
+        return updated
     }
 
     func clearCart() async throws {
@@ -366,7 +541,8 @@ nonisolated enum Fixtures {
         category: String = "South Indian",
         totalReviews: Int = 10,
         rating: Double = 4.5,
-        isPopular: Bool = false
+        isPopular: Bool = false,
+        isRecommended: Bool = false
     ) -> FoodItem {
         FoodItem(
             id: id, name: name, description: "", imageUrl: nil, price: price,
@@ -374,7 +550,7 @@ nonisolated enum Fixtures {
             isVeg: true, isAvailable: isAvailable, prepTimeMinutes: 10,
             rating: rating, totalReviews: totalReviews, ingredients: [],
             customizations: customizations, tags: [], calories: nil,
-            isPopular: isPopular, isRecommended: false
+            isPopular: isPopular, isRecommended: isRecommended
         )
     }
 
@@ -382,7 +558,9 @@ nonisolated enum Fixtures {
         id: String = "outlet-1",
         name: String = "Java Green",
         rating: Double = 4.5,
-        totalReviews: Int = 10
+        totalReviews: Int = 10,
+        isOpen: Bool = true,
+        isActive: Bool = true
     ) -> Outlet {
         Outlet(
             id: id, name: name, description: "Campus canteen",
@@ -391,14 +569,14 @@ nonisolated enum Fixtures {
                 building: "Main Block", floor: "1", description: "",
                 latitude: nil, longitude: nil
             ),
-            isOpen: true,
+            isOpen: isOpen,
             operatingHours: OperatingHours(
                 openTime: "08:00", closeTime: "22:00",
                 daysOpen: ["Mon", "Tue", "Wed", "Thu", "Fri"]
             ),
             currentQueueSize: 0, estimatedWaitMinutes: 5,
             categories: [], rating: rating, totalReviews: totalReviews,
-            vendorId: "vendor-1", isActive: true, phone: nil
+            vendorId: "vendor-1", isActive: isActive, phone: nil
         )
     }
 
@@ -687,6 +865,44 @@ final class FakeReviews: ReviewRepository, @unchecked Sendable {
 
 /// A `DefaultAppRepository` wired with fakes, plus handles to the fakes for
 /// assertions. Prefer this over hand-rolling repositories in new tests.
+final class FakeCartIntelligence: CartIntelligenceRepository, @unchecked Sendable {
+    var recommendationsToReturn: [CartRecommendation] = []
+    var rewardTiersToReturn: [CartRewardTier] = []
+    var availabilityOverride: Cart?
+    private(set) var loggedEvents: [CartAnalyticsEventPayload] = []
+
+    func fetchRecommendations(for cart: Cart, limit: Int) async -> [CartRecommendation] {
+        let inCart = Set(cart.items.map(\.foodItemId))
+        return Array(
+            recommendationsToReturn
+                .filter { !inCart.contains($0.foodItemId) && $0.isAvailable && $0.isOutletOpen }
+                .prefix(limit)
+        )
+    }
+
+    func buildFrequentlyBoughtTogetherBundles(
+        for cart: Cart,
+        recommendations: [CartRecommendation]
+    ) -> [CartBundle] {
+        SupabaseCartIntelligenceRepository(food: StubFood(), outlets: StubOutlets())
+            .buildFrequentlyBoughtTogetherBundles(for: cart, recommendations: recommendations)
+    }
+
+    func fetchRewardTiers() async -> [CartRewardTier] { rewardTiersToReturn }
+
+    func evaluateCartAvailability(cart: Cart) async -> Cart {
+        availabilityOverride ?? cart
+    }
+
+    func logEvent(_ payload: CartAnalyticsEventPayload) async {
+        loggedEvents.append(payload)
+    }
+
+    func fetchConversionMetrics(days: Int) async throws -> CartConversionMetrics {
+        try await NoopCartIntelligenceRepository().fetchConversionMetrics(days: days)
+    }
+}
+
 struct FakeRepositorySet {
     let repository: DefaultAppRepository
     let orders: FakeOrders
@@ -694,6 +910,7 @@ struct FakeRepositorySet {
     let cart: FakeCart
     let sheet: FakeSheet
     let reviews: FakeReviews
+    let cartIntelligence: FakeCartIntelligence
 }
 
 @MainActor
@@ -703,13 +920,16 @@ func makeFakeRepositories() -> FakeRepositorySet {
     let cart = FakeCart()
     let sheet = FakeSheet()
     let reviews = FakeReviews()
+    let cartIntelligence = FakeCartIntelligence()
     let repository = DefaultAppRepository(
         outlets: StubOutlets(), food: StubFood(), cart: cart,
         orders: orders, notifications: StubNotifications(),
-        payments: payments, admin: StubAdmin(), reviews: reviews
+        payments: payments, admin: StubAdmin(), reviews: reviews,
+        cartIntelligence: cartIntelligence
     )
     return FakeRepositorySet(
         repository: repository, orders: orders,
-        payments: payments, cart: cart, sheet: sheet, reviews: reviews
+        payments: payments, cart: cart, sheet: sheet, reviews: reviews,
+        cartIntelligence: cartIntelligence
     )
 }

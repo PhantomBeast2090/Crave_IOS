@@ -25,6 +25,7 @@
 		4F64E69000000000000000F8 /* RegistrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F64E69000000000000000F9 /* RegistrationTests.swift */; };
 		4F64E69000000000000000FA /* VendorRulesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F64E69000000000000000FB /* VendorRulesTests.swift */; };
 		4F64E69000000000000000FC /* MigrationFoundationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F64E69000000000000000FD /* MigrationFoundationTests.swift */; };
+		4F64E69000000000000000FE /* MultiOutletMarketplaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F64E69000000000000000FF /* MultiOutletMarketplaceTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -64,6 +65,7 @@
 		4F64E69000000000000000F9 /* RegistrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegistrationTests.swift; sourceTree = "<group>"; };
 		4F64E69000000000000000FB /* VendorRulesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VendorRulesTests.swift; sourceTree = "<group>"; };
 		4F64E69000000000000000FD /* MigrationFoundationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MigrationFoundationTests.swift; sourceTree = "<group>"; };
+		4F64E69000000000000000FF /* MultiOutletMarketplaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultiOutletMarketplaceTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -154,6 +156,7 @@
 				4F64E69000000000000000F9 /* RegistrationTests.swift */,
 				4F64E69000000000000000FB /* VendorRulesTests.swift */,
 				4F64E69000000000000000FD /* MigrationFoundationTests.swift */,
+				4F64E69000000000000000FF /* MultiOutletMarketplaceTests.swift */,
 			);
 			path = Crave_IOSTests;
 			sourceTree = "<group>";
@@ -328,6 +331,7 @@
 				4F64E69000000000000000F8 /* RegistrationTests.swift in Sources */,
 				4F64E69000000000000000FA /* VendorRulesTests.swift in Sources */,
 				4F64E69000000000000000FC /* MigrationFoundationTests.swift in Sources */,
+				4F64E69000000000000000FE /* MultiOutletMarketplaceTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
