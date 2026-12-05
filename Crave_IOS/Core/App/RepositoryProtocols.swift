@@ -96,4 +96,5 @@ protocol AppRepository: Sendable {
     var vendorCatalog: VendorCatalogRepository { get }
     var management: ManagementRepository { get }
     var support: SupportRepository { get }
+    var cartIntelligence: CartIntelligenceRepository { get }
 }

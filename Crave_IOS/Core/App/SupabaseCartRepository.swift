@@ -325,17 +325,11 @@ final class SupabaseCartRepository: CartRepository, Sendable {
 
         let existing = await store.loadAll()
 
-        // Single outlet per cart (backend also enforces this). Surface the
-        // conflict instead of silently mixing outlets; the UI asks to clear.
-        if let current = existing.first, current.outletId != request.foodItem.outletId {
-            throw CartError.differentOutlet(
-                outletName: current.outletName.isEmpty ? "another outlet" : current.outletName
-            )
-        }
-
         let key = CartMath.customizationKey(request.customizations)
         if let match = existing.first(where: {
-            $0.foodItemId == request.foodItem.id && $0.customizationKey == key
+            $0.foodItemId == request.foodItem.id
+                && $0.customizationKey == key
+                && $0.outletId == request.foodItem.outletId
         }) {
             match.quantity = min(match.quantity + qty, CartMath.maxQuantity)
             try await store.upsert(match)
@@ -461,13 +455,9 @@ final class SupabaseCartRepository: CartRepository, Sendable {
     /// - Different outlet → freshest side wins (60s clock-skew tolerance,
     ///   ties go to the server); same outlet → merge local-only lines in.
     func syncFromBackend() async throws {
-        // Normalise local state even when offline: the cart is single-outlet.
-        await collapseLegacyLocalCart()
-
         guard let uid = userId else { return }
 
-        // One remote cart since migration 016 was never applied. If extra rows
-        // exist from the retired multi-outlet client, keep the newest.
+        // Multi-outlet carts: one remote `carts` row per (user_id, outlet_id).
         let remote: [RemoteCartRow]
         do {
             remote = try await client.from("carts")
@@ -479,16 +469,28 @@ final class SupabaseCartRepository: CartRepository, Sendable {
         } catch {
             throw AppError.message("Couldn't sync cart: \(describeDecodingError(error))")
         }
-        guard let remoteCart = remote.first else { return } // keep local
-        for stale in remote.dropFirst() {
-            _ = try? await client.from("carts").delete().eq("id", value: stale.id).execute()
+        guard !remote.isEmpty else { return } // keep local
+
+        // Deduplicate only if multiple server rows share the exact same outlet.
+        var keptCarts: [RemoteCartRow] = []
+        var seenOutlets: Set<String> = []
+        for row in remote {
+            let key = row.outletId ?? ""
+            if seenOutlets.insert(key).inserted {
+                keptCarts.append(row)
+            } else {
+                _ = try? await client.from("carts").delete().eq("id", value: row.id).execute()
+            }
         }
+
+        let cartIds = keptCarts.map(\.id)
+        let outletByCartId = Dictionary(uniqueKeysWithValues: keptCarts.map { ($0.id, $0.outletId ?? "") })
 
         let itemRows: [RemoteCartItemJoin]
         do {
             itemRows = try await client.from("cart_items")
                 .select("id, cart_id, food_item_id, quantity, price, is_veg, special_instructions, food_items(name, image_url, outlets(name))")
-                .eq("cart_id", value: remoteCart.id)
+                .in("cart_id", values: cartIds)
                 .execute()
                 .value
         } catch {
@@ -532,21 +534,21 @@ final class SupabaseCartRepository: CartRepository, Sendable {
             }
         }
 
-        let outletId = remoteCart.outletId ?? ""
         let remoteItems = itemRows.map { item in
             buildEntity(
                 item: item,
-                outletId: outletId,
+                outletId: outletByCartId[item.cartId] ?? "",
                 customsByItem: customsByItem,
                 variantNames: variantNames,
                 optionExtras: optionExtras
             )
         }
+        let latestRemoteUpdated = keptCarts.compactMap { Self.serverDate($0.updatedAt) }.max()
 
-        switch Self.resolveSync(
+        switch Self.resolveMultiOutletSync(
             local: await store.loadAll(),
             remote: remoteItems,
-            remoteUpdated: Self.serverDate(remoteCart.updatedAt)
+            remoteUpdated: latestRemoteUpdated
         ) {
         case .keepLocal:
             break
@@ -555,27 +557,6 @@ final class SupabaseCartRepository: CartRepository, Sendable {
             for e in lines { try await store.upsert(e) }
             await store.notifyChanged()
         }
-    }
-
-    /// Collapse lines persisted while multi-outlet carts were allowed. The
-    /// most recently added outlet wins; other lines are removed and the user
-    /// gets a one-time notice so nothing disappears silently.
-    private func collapseLegacyLocalCart() async {
-        let entities = await store.loadAll()
-        guard Set(entities.map(\.outletId)).count > 1,
-              let active = entities.max(by: { $0.createdAt < $1.createdAt }) else { return }
-
-        let dropped = entities.filter { $0.outletId != active.outletId }
-        let droppedNames = Array(Set(dropped.map {
-            $0.outletName.isEmpty ? "another outlet" : $0.outletName
-        })).sorted()
-        for line in dropped {
-            try? await store.delete(id: line.id)
-        }
-        await store.notifyChanged()
-
-        let keptName = active.outletName.isEmpty ? "the most recent outlet" : active.outletName
-        pendingLegacyNotice = "Your cart can only hold one outlet at a time. We kept \(keptName) and removed items from \(droppedNames.joined(separator: ", "))."
     }
 
     func takeLegacyCartNotice() async -> String? {
@@ -662,14 +643,51 @@ final class SupabaseCartRepository: CartRepository, Sendable {
         return .adopt(merged)
     }
 
-    /// Push the single local cart → backend. Any extra rows (legacy multi-
-    /// outlet residue) are removed so the server matches the one-outlet rule.
-    /// Throws on failure (checkout calls this authoritatively).
+    /// Resolve local-vs-remote multi-outlet sync without wiping items added
+    /// across multiple outlets while offline or on another session.
+    static func resolveMultiOutletSync(
+        local: [CartItemEntity],
+        remote: [CartItemEntity],
+        remoteUpdated: Date?
+    ) -> CartSyncDecision {
+        guard !local.isEmpty else { return .adopt(remote) }
+        let localNewest = local.map(\.createdAt).max()
+        func localIsFresher(than reference: [CartItemEntity]) -> Bool {
+            guard let remoteUpdated else { return false }
+            let newest = reference.map(\.createdAt).max()
+            guard let newest else { return false }
+            return newest.addingTimeInterval(syncSkewTolerance) > remoteUpdated
+        }
+
+        if remote.isEmpty {
+            return localIsFresher(than: local) ? .keepLocal : .adopt(remote)
+        }
+
+        var merged = remote
+        let remoteKeys = Set(remote.map { "\($0.outletId)|\($0.foodItemId)|\($0.customizationKey)" })
+        let remoteOutlets = Set(remote.map(\.outletId))
+        let localByOutlet = Dictionary(grouping: local, by: \.outletId)
+
+        for (outletId, lines) in localByOutlet {
+            if remoteOutlets.contains(outletId) {
+                for l in lines where !remoteKeys.contains("\(l.outletId)|\(l.foodItemId)|\(l.customizationKey)") {
+                    merged.append(l)
+                }
+            } else {
+                // Keep local-only outlet if it was just added locally (or server date unavailable).
+                if remoteUpdated == nil || localIsFresher(than: lines) {
+                    merged.append(contentsOf: lines)
+                }
+            }
+        }
+        return merged.isEmpty && localNewest != nil ? .keepLocal : .adopt(merged)
+    }
+
+    /// Push all local outlet sections → backend `carts` rows (one per outlet).
+    /// Throws on primary failure (checkout calls this authoritatively).
     func pushToBackend() async throws {
         guard let uid = userId else { return } // offline/anonymous: local only
         let all = await store.loadAll()
-        let active = all.max(by: { $0.createdAt < $1.createdAt })
-        let lines = active.map { active in all.filter { $0.outletId == active.outletId } } ?? []
 
         let existing: [RemoteCartRow] = (try? await client.from("carts")
             .select()
@@ -678,55 +696,91 @@ final class SupabaseCartRepository: CartRepository, Sendable {
             .execute()
             .value) ?? []
 
-        guard let active, !lines.isEmpty else {
+        guard !all.isEmpty else {
             if !existing.isEmpty {
                 try await client.from("carts").delete().eq("user_id", value: uid).execute()
             }
             return
         }
 
-        // Prefer the row for this outlet; otherwise reuse the newest legacy
-        // row. Delete anything else (retired multi-outlet carts).
-        let keep = existing.first(where: { $0.outletId == active.outletId }) ?? existing.first
-        for row in existing where row.id != keep?.id {
-            try await client.from("carts").delete().eq("id", value: row.id).execute()
+        let grouped = Dictionary(grouping: all, by: \.outletId)
+        let orderedOutletIds = grouped.keys.sorted { lhs, rhs in
+            let lDate = grouped[lhs]?.map(\.createdAt).min() ?? .distantFuture
+            let rDate = grouped[rhs]?.map(\.createdAt).min() ?? .distantFuture
+            return lDate < rDate
         }
 
-        let items = lines.map { $0.toCartItem() }
-        let t = CartMath.totals(for: items)
-        let cartId: String
-        if let keep {
-            cartId = keep.id
-            try await client.from("carts")
-                .update(RemoteCartTotalsUpdate(outletId: active.outletId, subtotal: t.subtotal, tax: t.tax, total: t.total))
-                .eq("id", value: cartId)
-                .execute()
-        } else {
-            cartId = UUID().uuidString
-            try await client.from("carts")
-                .insert(RemoteCartInsert(id: cartId, userId: uid, outletId: active.outletId, subtotal: t.subtotal, tax: t.tax, total: t.total))
-                .execute()
-        }
-
-        // Replace lines wholesale (customizations cascade on delete).
-        try await client.from("cart_items").delete().eq("cart_id", value: cartId).execute()
-
-        let itemInserts = lines.map { e in
-            RemoteCartItemInsert(
-                id: e.id, cartId: cartId, foodItemId: e.foodItemId,
-                quantity: e.quantity, price: e.price, isVeg: e.isVeg,
-                specialInstructions: e.specialInstructions
-            )
-        }
-        try await client.from("cart_items").insert(itemInserts).execute()
-
-        let customInserts = lines.flatMap { e in
-            e.customizations.map { c in
-                RemoteCustomizationInsert(cartItemId: e.id, variantId: c.customizationId, optionId: c.optionId, extraPrice: c.extraPrice)
+        // Remove remote carts whose outlet is no longer in the local cart.
+        var existingByOutlet: [String: RemoteCartRow] = [:]
+        var unclaimedRows: [RemoteCartRow] = []
+        for row in existing {
+            if let oid = row.outletId, grouped[oid] != nil, existingByOutlet[oid] == nil {
+                existingByOutlet[oid] = row
+            } else {
+                unclaimedRows.append(row)
             }
         }
-        if !customInserts.isEmpty {
-            try await client.from("cart_item_customizations").insert(customInserts).execute()
+        for stale in unclaimedRows where grouped.count <= existingByOutlet.count || existingByOutlet.values.count >= grouped.count {
+            _ = try? await client.from("carts").delete().eq("id", value: stale.id).execute()
+        }
+
+        for outletId in orderedOutletIds {
+            guard let lines = grouped[outletId], !lines.isEmpty else { continue }
+            let items = lines.map { $0.toCartItem() }
+            let t = CartMath.totals(for: items)
+            let cartId: String
+            if let matched = existingByOutlet[outletId] {
+                cartId = matched.id
+                try await client.from("carts")
+                    .update(RemoteCartTotalsUpdate(outletId: outletId, subtotal: t.subtotal, tax: t.tax, total: t.total))
+                    .eq("id", value: cartId)
+                    .execute()
+            } else if !unclaimedRows.isEmpty {
+                let reusable = unclaimedRows.removeFirst()
+                cartId = reusable.id
+                try await client.from("carts")
+                    .update(RemoteCartTotalsUpdate(outletId: outletId, subtotal: t.subtotal, tax: t.tax, total: t.total))
+                    .eq("id", value: cartId)
+                    .execute()
+            } else {
+                let newId = UUID().uuidString
+                do {
+                    try await client.from("carts")
+                        .insert(RemoteCartInsert(id: newId, userId: uid, outletId: outletId, subtotal: t.subtotal, tax: t.tax, total: t.total))
+                        .execute()
+                    cartId = newId
+                } catch {
+                    // If live DB still has pre-020 unique(user_id) constraint,
+                    // preserve local multi-outlet state cleanly and warn.
+                    print("⚠️ [Cart] secondary remote cart insert skipped: \(describeDecodingError(error))")
+                    continue
+                }
+            }
+
+            try await client.from("cart_items").delete().eq("cart_id", value: cartId).execute()
+
+            let itemInserts = lines.map { e in
+                RemoteCartItemInsert(
+                    id: e.id, cartId: cartId, foodItemId: e.foodItemId,
+                    quantity: e.quantity, price: e.price, isVeg: e.isVeg,
+                    specialInstructions: e.specialInstructions
+                )
+            }
+            try await client.from("cart_items").insert(itemInserts).execute()
+
+            let customInserts = lines.flatMap { e in
+                e.customizations.map { c in
+                    RemoteCustomizationInsert(cartItemId: e.id, variantId: c.customizationId, optionId: c.optionId, extraPrice: c.extraPrice)
+                }
+            }
+            if !customInserts.isEmpty {
+                try await client.from("cart_item_customizations").insert(customInserts).execute()
+            }
+        }
+
+        // Delete remaining unused remote rows if any were left behind.
+        for leftover in unclaimedRows {
+            _ = try? await client.from("carts").delete().eq("id", value: leftover.id).execute()
         }
     }
 }

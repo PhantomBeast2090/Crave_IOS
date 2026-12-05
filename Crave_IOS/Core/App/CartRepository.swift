@@ -5,10 +5,9 @@ import Foundation
 // - Local SwiftData is the source of truth for the UI.
 // - Every mutation syncs to the backend (carts / cart_items /
 //   cart_item_customizations) so the cart survives app restarts and is
-//   visible to `place_order`.
-// - A cart belongs to exactly one outlet (Android parity). `addItem` throws
-//   `.differentOutlet` instead of silently mixing outlets; callers show the
-//   "clear cart and add?" confirmation and then call `replaceCart(with:)`.
+//   visible to unified checkout (`place_orders_batch_v2`).
+// - Supports multi-outlet carts grouped into `CartOutletSection` partitions:
+//   students can mix dishes from multiple campus stalls without losing items.
 
 protocol CartRepository: Sendable {
     /// Stream cart snapshots (emits on every local mutation + backend sync).
@@ -103,20 +102,39 @@ protocol CartLocalStore: Sendable {
 
 @MainActor
 enum CartSnapshot {
-    /// Build the single-outlet snapshot from persisted lines. If a cart was
-    /// written while multi-outlet carts existed, the most recently added
-    /// outlet wins; older lines are ignored here (and pruned on sync).
+    /// Build a multi-outlet cart snapshot from persisted lines, grouped by
+    /// `outletId` in stable first-added order.
     static func make(from entities: [CartItemEntity]) -> Cart? {
-        guard let active = entities.max(by: { $0.createdAt < $1.createdAt }) else { return nil }
-        let lines = entities
-            .filter { $0.outletId == active.outletId }
-            .map { $0.toCartItem() }
-        guard !lines.isEmpty else { return nil }
-        return CartMath.snapshot(
-            outletId: active.outletId,
-            outletName: active.outletName,
-            items: lines
-        )
+        guard !entities.isEmpty else { return nil }
+        let grouped = Dictionary(grouping: entities, by: \.outletId)
+        let orderedOutletIds = grouped.keys.sorted { lhs, rhs in
+            let lDate = grouped[lhs]?.map(\.createdAt).min() ?? .distantFuture
+            let rDate = grouped[rhs]?.map(\.createdAt).min() ?? .distantFuture
+            if lDate != rDate { return lDate < rDate }
+            return lhs < rhs
+        }
+
+        var sections: [CartOutletSection] = []
+        for outletId in orderedOutletIds {
+            guard let groupEntities = grouped[outletId], !groupEntities.isEmpty else { continue }
+            let sortedEntities = groupEntities.sorted { $0.createdAt < $1.createdAt }
+            let outletName = sortedEntities.first(where: { !$0.outletName.isEmpty })?.outletName ?? ""
+            let items = sortedEntities.map { $0.toCartItem() }
+            let totals = CartMath.totals(for: items)
+            sections.append(
+                CartOutletSection(
+                    outletId: outletId,
+                    outletName: outletName,
+                    items: items,
+                    subtotal: totals.subtotal,
+                    tax: totals.tax,
+                    total: totals.total,
+                    estimatedPrepMinutes: max(5, items.count * 5)
+                )
+            )
+        }
+        guard !sections.isEmpty else { return nil }
+        return CartMath.snapshot(sections: sections)
     }
 }
 
@@ -135,6 +153,16 @@ nonisolated enum CartMath: Sendable {
 
     static func snapshot(outletId: String, outletName: String, items: [CartItem]) -> Cart {
         let t = totals(for: items)
+        let prep = items.isEmpty ? 0 : max(5, items.count * 5)
+        let section = CartOutletSection(
+            outletId: outletId,
+            outletName: outletName,
+            items: items,
+            subtotal: t.subtotal,
+            tax: t.tax,
+            total: t.total,
+            estimatedPrepMinutes: prep
+        )
         return Cart(
             outletId: outletId,
             outletName: outletName,
@@ -142,7 +170,30 @@ nonisolated enum CartMath: Sendable {
             subtotal: t.subtotal,
             tax: t.tax,
             total: t.total,
-            estimatedPrepMinutes: items.count * 5
+            estimatedPrepMinutes: prep,
+            sections: items.isEmpty ? [] : [section]
+        )
+    }
+
+    static func snapshot(sections: [CartOutletSection]) -> Cart {
+        let allItems = sections.flatMap(\.items)
+        let t = totals(for: allItems)
+        let primary = sections.first
+        let title: String
+        if sections.count > 1 {
+            title = "\(sections.count) Campus Stalls"
+        } else {
+            title = primary?.outletName ?? ""
+        }
+        return Cart(
+            outletId: primary?.outletId ?? "",
+            outletName: title,
+            items: allItems,
+            subtotal: t.subtotal,
+            tax: t.tax,
+            total: t.total,
+            estimatedPrepMinutes: sections.map(\.estimatedPrepMinutes).max() ?? 0,
+            sections: sections
         )
     }
 

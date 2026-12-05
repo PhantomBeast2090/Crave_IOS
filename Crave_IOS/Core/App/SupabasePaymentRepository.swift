@@ -33,6 +33,27 @@ struct SupabasePaymentRepository: PaymentRepository, Sendable {
         }
     }
 
+    func createRazorpayOrder(checkoutGroupId: String) async throws -> RazorpayOrderDetails {
+        do {
+            let details: RazorpayOrderDetails = try await client.functions.invoke(
+                "create-razorpay-order",
+                options: FunctionInvokeOptions(body: CreateRazorpayGroupOrderRequest(checkoutGroupId: checkoutGroupId))
+            )
+            guard !details.keyId.isEmpty, !details.razorpayOrderId.isEmpty else {
+                throw AppError.message("Online payment is not configured yet.")
+            }
+            return details
+        } catch let appError as AppError {
+            throw appError
+        } catch {
+            print("❌ [Payment] create-razorpay-order (group) failed: \(describeDecodingError(error))")
+            throw AppError.message(
+                Self.extractErrorMessage(from: error)
+                    ?? "Couldn't start unified payment. Please try again."
+            )
+        }
+    }
+
     func verifyRazorpayPayment(_ request: PaymentVerificationRequest) async throws {
         struct VerifyResponse: Decodable, Sendable {
             let success: Bool
@@ -59,6 +80,69 @@ struct SupabasePaymentRepository: PaymentRepository, Sendable {
             throw AppError.message(
                 Self.extractErrorMessage(from: error)
                     ?? "Payment verification failed. Your money is safe — contact support with your order ID."
+            )
+        }
+    }
+
+    func verifyRazorpayGroupPayment(_ request: GroupPaymentVerificationRequest) async throws {
+        struct VerifyResponse: Decodable, Sendable {
+            let success: Bool
+            let message: String?
+            init(from decoder: any Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                success = (try? c.decodeIfPresent(Bool.self, forKey: .success)) ?? false
+                message = try? c.decodeIfPresent(String.self, forKey: .message)
+            }
+            enum CodingKeys: String, CodingKey { case success, message }
+        }
+        do {
+            let response: VerifyResponse = try await client.functions.invoke(
+                "verify-razorpay-payment",
+                options: FunctionInvokeOptions(body: request)
+            )
+            guard response.success else {
+                throw AppError.message(response.message ?? "Group payment verification failed.")
+            }
+        } catch let appError as AppError {
+            throw appError
+        } catch {
+            print("❌ [Payment] verify-razorpay-payment (group) failed: \(describeDecodingError(error))")
+            throw AppError.message(
+                Self.extractErrorMessage(from: error)
+                    ?? "Payment verification failed. Your money is safe — please tap Retry Verification."
+            )
+        }
+    }
+
+    func initiateRefund(orderId: String, reason: String) async throws -> RefundResult {
+        struct InitiateRefundBody: Encodable, Sendable {
+            let order_id: String
+            let reason: String
+        }
+        struct InitiateRefundResponse: Decodable, Sendable {
+            let success: Bool
+            let razorpay_refund_id: String?
+            let status: String?
+        }
+        do {
+            let response: InitiateRefundResponse = try await client.functions.invoke(
+                "initiate-refund",
+                options: FunctionInvokeOptions(body: InitiateRefundBody(order_id: orderId, reason: reason))
+            )
+            guard response.success else {
+                throw AppError.message("Refund request was not accepted.")
+            }
+            return RefundResult(
+                razorpayRefundId: response.razorpay_refund_id,
+                status: response.status ?? "PROCESSING"
+            )
+        } catch let appError as AppError {
+            throw appError
+        } catch {
+            print("❌ [Payment] initiate-refund failed: \(describeDecodingError(error))")
+            throw AppError.message(
+                Self.extractErrorMessage(from: error)
+                    ?? "Couldn't initiate refund right now. Please contact support."
             )
         }
     }

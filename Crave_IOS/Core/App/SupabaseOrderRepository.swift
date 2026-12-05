@@ -186,6 +186,184 @@ final class SupabaseOrderRepository: OrderRepository, Sendable {
         return id
     }
 
+    func backendCartIdsByOutlet() async throws -> [String: String] {
+        guard let uid = userId else { throw CartError.notSignedIn }
+        struct CartOutletRow: Decodable, Sendable {
+            let id: String
+            let outletId: String?
+            enum CodingKeys: String, CodingKey {
+                case id
+                case outletId = "outlet_id"
+            }
+        }
+        let rows: [CartOutletRow] = (try? await client.from("carts")
+            .select("id, outlet_id")
+            .eq("user_id", value: uid)
+            .order("updated_at", ascending: false)
+            .execute()
+            .value) ?? []
+        guard !rows.isEmpty else { throw CartError.emptyCart }
+        var map: [String: String] = [:]
+        for row in rows {
+            if let outletId = row.outletId, !outletId.isEmpty, map[outletId] == nil {
+                map[outletId] = row.id
+            }
+        }
+        return map
+    }
+
+    func reservePickupSlots(_ selections: [BatchCheckoutSlotSelection]) async throws {
+        guard !selections.isEmpty else { return }
+        let params = ReservePickupSlotsRpcParams(
+            selections: selections.map {
+                ReserveSlotSelectionParam(outletId: $0.outletId, pickupSlotId: $0.pickupSlotId)
+            },
+            holdMinutes: 5
+        )
+        do {
+            _ = try await client.rpc("reserve_pickup_slots", params: params).execute()
+        } catch {
+            let raw = String(describing: error)
+            if raw.contains("PGRST202") || raw.contains("42883") {
+                return
+            }
+            throw AppError.message(parsePostgrestMessage(error) ?? "Selected pickup slot is no longer available.")
+        }
+    }
+
+    func placeOrdersBatch(
+        selections: [BatchCheckoutSlotSelection],
+        paymentMethod: PaymentMethod,
+        clientSessionId: String,
+        rewardRuleId: String?
+    ) async throws -> CheckoutGroup {
+        guard !selections.isEmpty else { throw CartError.emptyCart }
+        let params = PlaceOrdersBatchRpcParams(
+            items: selections.map {
+                PlaceOrdersBatchItemParam(
+                    cartId: $0.cartId,
+                    pickupSlotId: $0.pickupSlotId,
+                    specialInstructions: $0.specialInstructions
+                )
+            },
+            paymentMethod: paymentMethod.rawValue,
+            clientSessionId: clientSessionId,
+            rewardRuleId: rewardRuleId
+        )
+        do {
+            let result: PlaceOrdersBatchResultDto = try await client
+                .rpc("place_orders_batch_v2", params: params)
+                .execute()
+                .value
+
+            if let group = try? await getCheckoutGroup(id: result.checkoutGroupId) {
+                return group
+            }
+            var orders: [Order] = []
+            for child in result.orders {
+                if let fetched = try? await getOrderById(child.orderId) {
+                    orders.append(fetched)
+                }
+            }
+            return CheckoutGroup(
+                id: result.checkoutGroupId,
+                groupNumber: result.groupNumber,
+                userId: userId ?? "",
+                subtotal: result.subtotal,
+                discountAmount: result.discountAmount,
+                tax: result.tax,
+                total: result.total,
+                paymentMethod: paymentMethod,
+                paymentStatus: paymentMethod == .online ? .pending : .pending,
+                status: CheckoutGroupStatus.aggregate(from: orders),
+                orders: orders,
+                createdAt: orders.first?.createdAt ?? ""
+            )
+        } catch {
+            let raw = String(describing: error)
+            if raw.contains("PGRST202") || raw.contains("42883") {
+                if selections.count == 1, let single = selections.first {
+                    let order = try await placeOrder(
+                        cartId: single.cartId,
+                        pickupSlotId: single.pickupSlotId,
+                        paymentMethod: paymentMethod,
+                        specialInstructions: single.specialInstructions
+                    )
+                    return CheckoutGroup(
+                        id: order.checkoutGroupId ?? order.id,
+                        groupNumber: order.orderNumber,
+                        userId: order.userId,
+                        subtotal: order.subtotal,
+                        discountAmount: order.discountAmount,
+                        tax: order.tax,
+                        total: order.total,
+                        paymentMethod: paymentMethod,
+                        paymentStatus: order.paymentStatus,
+                        status: CheckoutGroupStatus.aggregate(from: [order]),
+                        orders: [order],
+                        createdAt: order.createdAt
+                    )
+                }
+                throw AppError.message("Multi-outlet batch checkout requires Supabase migration 020 to be applied.")
+            }
+            throw AppError.message(parsePostgrestMessage(error) ?? "Couldn't place multi-outlet order. Please try again.")
+        }
+    }
+
+    func getCheckoutGroup(id: String) async throws -> CheckoutGroup {
+        let groupRow: CheckoutGroupRowDto = try await client.from("checkout_groups")
+            .select()
+            .eq("id", value: id)
+            .single()
+            .execute()
+            .value
+
+        let childDtos: [OrderDto] = try await client.from("orders")
+            .select(Self.orderColumns)
+            .eq("checkout_group_id", value: id)
+            .order("created_at", ascending: true)
+            .execute()
+            .value
+
+        let orders = childDtos.map { $0.toDomain() }
+        for order in orders {
+            upsertCache(order)
+        }
+        return CheckoutGroup(
+            id: groupRow.id,
+            groupNumber: groupRow.groupNumber.isEmpty ? groupRow.id : groupRow.groupNumber,
+            userId: groupRow.userId,
+            subtotal: groupRow.subtotal,
+            discountAmount: groupRow.discountAmount,
+            tax: groupRow.tax,
+            total: groupRow.total,
+            paymentMethod: groupRow.paymentMethod,
+            paymentStatus: groupRow.paymentStatus,
+            status: groupRow.status,
+            orders: orders,
+            createdAt: groupRow.createdAt
+        )
+    }
+
+    func cancelChildOrder(orderId: String, reason: String) async throws -> Order {
+        struct CancelChildParams: Encodable, Sendable {
+            let p_order_id: String
+            let p_reason: String
+        }
+        do {
+            _ = try await client
+                .rpc("cancel_child_order", params: CancelChildParams(p_order_id: orderId, p_reason: reason))
+                .execute()
+        } catch {
+            let raw = String(describing: error)
+            if raw.contains("PGRST202") || raw.contains("42883") {
+                return try await cancelOrder(orderId: orderId, reason: reason)
+            }
+            throw AppError.message(parsePostgrestMessage(error) ?? "Couldn't cancel child order.")
+        }
+        return try await getOrderById(orderId)
+    }
+
     func placeOrder(
         cartId: String,
         pickupSlotId: String,
