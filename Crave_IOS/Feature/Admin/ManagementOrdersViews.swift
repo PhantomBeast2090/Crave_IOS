@@ -58,9 +58,11 @@ struct ManagementOrdersView: View {
                         }
                         .padding(.horizontal, GagShapes.spacingM)
                         .frame(height: 44)
-                        .background(GagColors.surface)
-                        .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
-                        .overlay(GagShapes.cornerRadius(GagShapes.radiusLarge).stroke(GagColors.ink, lineWidth: 1.5))
+                        .craveSurface(
+                            level: .level2,
+                            radius: GagShapes.radiusButton,
+                            fill: GagColors.surfaceElevated
+                        )
 
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: GagShapes.spacingS) {
@@ -74,9 +76,13 @@ struct ManagementOrdersView: View {
                                             .foregroundStyle(selected ? Color(hex: 0xFFFDF9) : GagColors.onSurface)
                                             .padding(.horizontal, GagShapes.spacingM)
                                             .frame(height: 34)
-                                            .background(selected ? GagColors.brandOrange : GagColors.surface)
-                                            .clipShape(Capsule())
-                                            .overlay(Capsule().stroke(GagColors.ink, lineWidth: selected ? 1.5 : 1))
+                                            .craveSurface(
+                                                level: selected ? .level2 : .level1,
+                                                radius: 999,
+                                                fill: selected ? GagColors.brandOrange : GagColors.surfaceElevated,
+                                                borderColor: GagColors.cardBorder,
+                                                borderWidth: selected ? 1.5 : 1.25
+                                            )
                                             .frame(minHeight: 44)
                                     }
                                     .buttonStyle(.plain)

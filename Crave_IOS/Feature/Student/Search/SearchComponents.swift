@@ -13,7 +13,6 @@ struct CraveSearchBarHeader: View {
     @Binding var query: String
     @FocusState.Binding var isFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var colorScheme
 
     var identifier: String = "craveSearchField"
     var placeholders: [String] = UnifiedSearchViewModel.rotatingPlaceholders
@@ -65,19 +64,12 @@ struct CraveSearchBarHeader: View {
         .padding(.leading, GagShapes.spacingM)
         .padding(.trailing, query.isEmpty ? GagShapes.spacingM : 4)
         .frame(height: 50)
-        .background(GagColors.surface)
-        .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
-        .overlay(
-            GagShapes.cornerRadius(GagShapes.radiusLarge)
-                .stroke(
-                    isFocused ? GagColors.brandOrange : GagColors.ink,
-                    lineWidth: isFocused ? 2.0 : 1.5
-                )
-        )
-        .background(
-            GagShapes.cornerRadius(GagShapes.radiusLarge)
-                .fill(colorScheme == .dark ? Color.black.opacity(0.65) : GagColors.inkFixed)
-                .offset(x: isFocused ? 3 : 2, y: isFocused ? 4 : 2)
+        .craveSurface(
+            level: isFocused ? .level2 : .level1,
+            radius: GagShapes.radiusButton,
+            fill: GagColors.surfaceElevated,
+            borderColor: isFocused ? GagColors.brandOrange : GagColors.cardBorder,
+            borderWidth: isFocused ? 2.0 : 1.5
         )
         .task(id: placeholders.count) {
             guard !reduceMotion, placeholders.count > 1 else { return }
@@ -136,16 +128,15 @@ struct SearchSegmentedTabBar: View {
                         if isSelected {
                             Capsule()
                                 .fill(GagColors.brandOrange)
+                                .overlay(Capsule().strokeBorder(GagColors.cardBorder, lineWidth: 1.5))
+                                .craveElevation(.level2, tint: GagColors.brandOrange)
                                 .matchedGeometryEffect(id: "searchTabPill", in: tabNamespace)
                         } else {
                             Capsule()
-                                .fill(GagColors.surface)
+                                .fill(GagColors.surfaceElevated)
+                                .overlay(Capsule().strokeBorder(GagColors.cardBorder, lineWidth: 1.25))
                         }
                     }
-                    .overlay(
-                        Capsule()
-                            .stroke(GagColors.ink, lineWidth: isSelected ? 1.5 : 1)
-                    )
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("searchTab_\(tab.rawValue)")
@@ -194,7 +185,7 @@ struct ParsedConstraintStrip: View {
                             .padding(.vertical, 5)
                             .background(GagColors.craveSun)
                             .clipShape(Capsule())
-                            .overlay(Capsule().stroke(GagColors.inkFixed, lineWidth: 1))
+                            .craveElevation(.level1, tint: GagColors.craveSun)
                             .frame(minHeight: 36)
                         }
                         .buttonStyle(.plain)
@@ -243,11 +234,10 @@ struct AutocompleteSuggestionsView: View {
                             .foregroundStyle(GagColors.brandOrange)
                     }
                     .padding(GagShapes.spacingM)
-                    .background(GagColors.surface)
-                    .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
-                    .overlay(
-                        GagShapes.cornerRadius(GagShapes.radiusLarge)
-                            .stroke(GagColors.ink, lineWidth: 1.5)
+                    .craveSurface(
+                        level: .level1,
+                        radius: GagShapes.radiusCard,
+                        fill: GagColors.surfacePrimary
                     )
                 }
                 .buttonStyle(.plain)
@@ -329,13 +319,10 @@ struct AutocompleteSuggestionsView: View {
 
             case .outlet(let outlet):
                 ZStack {
-                    RoundedRectangle(cornerRadius: GagShapes.radiusMedium)
+                    RoundedRectangle(cornerRadius: GagShapes.radiusControl)
                         .fill(outlet.isOpen ? GagColors.craveAqua : GagColors.surfaceVariant)
                         .frame(width: 44, height: 44)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: GagShapes.radiusMedium)
-                                .stroke(GagColors.inkFixed, lineWidth: 1.25)
-                        )
+                        .craveElevation(.level1)
                     Image(systemName: "storefront.fill")
                         .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(GagColors.inkFixed)
@@ -386,7 +373,9 @@ struct AutocompleteSuggestionsView: View {
 
 struct SearchDishResultCard: View {
     let result: RankedDishResult
+    var cartQuantity: Int = 0
     var onAddToCart: (() -> Void)? = nil
+    var onDecrementFromCart: (() -> Void)? = nil
 
     private var item: FoodItem { result.item }
 
@@ -401,10 +390,10 @@ struct SearchDishResultCard: View {
                 )
                 .frame(width: 78, height: 78)
                 .clipped()
-                .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
+                .clipShape(GagShapes.cornerRadius(GagShapes.radiusButton))
                 .overlay(
-                    GagShapes.cornerRadius(GagShapes.radiusLarge)
-                        .stroke(GagColors.outline, lineWidth: 1)
+                    GagShapes.cornerRadius(GagShapes.radiusButton)
+                        .stroke(GagColors.cardBorder, lineWidth: 1.25)
                 )
 
                 VStack(alignment: .leading, spacing: 5) {
@@ -467,22 +456,14 @@ struct SearchDishResultCard: View {
                         Spacer(minLength: 0)
 
                         if let onAddToCart, item.isAvailable {
-                            Button(action: onAddToCart) {
-                                HStack(spacing: 4) {
-                                    Image(systemName: "plus")
-                                        .font(.system(size: 12, weight: .bold))
-                                    Text("Add")
-                                        .font(GagTypography.labelMedium)
-                                }
-                                .foregroundStyle(Color(hex: 0xFFFDF9))
-                                .padding(.horizontal, 12)
-                                .frame(height: 32)
-                                .background(GagColors.brandOrange)
-                                .clipShape(Capsule())
-                                .frame(minWidth: 44, minHeight: 44)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
+                            CraveAnimatedAddButton(
+                                isAvailable: item.isAvailable,
+                                compact: false,
+                                quantity: cartQuantity,
+                                itemName: item.name,
+                                onAdd: onAddToCart,
+                                onDecrement: onDecrementFromCart
+                            )
                             .accessibilityLabel("Add \(item.name) from \(item.outletName) to cart")
                         } else if !item.isAvailable {
                             Text("Sold out")
@@ -515,13 +496,10 @@ struct SearchOutletResultCard: View {
             VStack(alignment: .leading, spacing: GagShapes.spacingS) {
                 HStack(alignment: .top, spacing: GagShapes.spacingM) {
                     ZStack {
-                        RoundedRectangle(cornerRadius: GagShapes.radiusMedium)
+                        RoundedRectangle(cornerRadius: GagShapes.radiusControl)
                             .fill(outlet.isOpen ? GagColors.craveSun : GagColors.surfaceVariant)
                             .frame(width: 48, height: 48)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: GagShapes.radiusMedium)
-                                    .stroke(GagColors.inkFixed, lineWidth: 1.5)
-                            )
+                            .craveElevation(.level1)
                         Image(systemName: "storefront.fill")
                             .font(.system(size: 20, weight: .bold))
                             .foregroundStyle(GagColors.inkFixed)
@@ -598,7 +576,9 @@ struct SearchEmptyRecoveryView: View {
     let onTapDidYouMean: (String) -> Void
     let onClearFilters: () -> Void
     let onTapCategory: (FoodCategory) -> Void
+    var quantityForDish: (String) -> Int = { _ in 0 }
     let onAddDish: (FoodItem) -> Void
+    var onDecrementDish: ((FoodItem) -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: GagShapes.spacingL) {
@@ -637,7 +617,7 @@ struct SearchEmptyRecoveryView: View {
                                                 .frame(minHeight: 44)
                                                 .background(GagColors.craveSun)
                                                 .clipShape(Capsule())
-                                                .overlay(Capsule().stroke(GagColors.inkFixed, lineWidth: 1.5))
+                                                .craveElevation(.level1, tint: GagColors.craveSun)
                                         }
                                         .buttonStyle(.plain)
                                     }
@@ -685,9 +665,11 @@ struct SearchEmptyRecoveryView: View {
                                     .padding(.leading, 8)
                                     .padding(.trailing, 12)
                                     .frame(minHeight: 44)
-                                    .background(GagColors.surface)
-                                    .clipShape(Capsule())
-                                    .overlay(Capsule().stroke(GagColors.ink, lineWidth: 1))
+                                    .craveSurface(
+                                        level: .level1,
+                                        radius: 999,
+                                        fill: GagColors.surfaceElevated
+                                    )
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -708,7 +690,12 @@ struct SearchEmptyRecoveryView: View {
                             NavigationLink {
                                 FoodDetailView(foodId: dish.id, outletId: dish.outletId)
                             } label: {
-                                FoodItemCard(item: dish, onAddToCart: { onAddDish(dish) })
+                                FoodItemCard(
+                                    item: dish,
+                                    cartQuantity: quantityForDish(dish.id),
+                                    onAddToCart: { onAddDish(dish) },
+                                    onDecrementFromCart: onDecrementDish.map { handler in { handler(dish) } }
+                                )
                             }
                             .buttonStyle(.plain)
                         }

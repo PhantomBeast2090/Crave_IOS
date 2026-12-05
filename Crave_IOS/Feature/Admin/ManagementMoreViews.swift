@@ -387,9 +387,11 @@ struct ManagementMenuView: View {
                         }
                         .padding(.horizontal, GagShapes.spacingM)
                         .frame(height: 44)
-                        .background(GagColors.surface)
-                        .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
-                        .overlay(GagShapes.cornerRadius(GagShapes.radiusLarge).stroke(GagColors.ink, lineWidth: 1.5))
+                        .craveSurface(
+                            level: .level2,
+                            radius: GagShapes.radiusButton,
+                            fill: GagColors.surfaceElevated
+                        )
 
                         ForEach(filteredItems) { item in
                             NavigationLink {
@@ -598,9 +600,11 @@ struct ManagementUsersView: View {
                         }
                         .padding(.horizontal, GagShapes.spacingM)
                         .frame(height: 44)
-                        .background(GagColors.surface)
-                        .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
-                        .overlay(GagShapes.cornerRadius(GagShapes.radiusLarge).stroke(GagColors.ink, lineWidth: 1.5))
+                        .craveSurface(
+                            level: .level2,
+                            radius: GagShapes.radiusButton,
+                            fill: GagColors.surfaceElevated
+                        )
 
                         ForEach(filteredUsers) { user in
                             NavigationLink {

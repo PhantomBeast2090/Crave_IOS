@@ -126,31 +126,13 @@ struct ExplorePillChip: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                if let systemImage {
-                    Image(systemName: systemImage)
-                        .font(.system(size: 10, weight: .bold))
-                }
-                Text(label)
-                    .font(GagTypography.labelMedium)
-                    .lineLimit(1)
-            }
-            .foregroundStyle(isSelected ? Color(hex: 0xFFFDF9) : GagColors.onSurface)
-            .padding(.horizontal, GagShapes.spacingM)
-            .frame(height: 34)
-            .background(isSelected ? GagColors.brandOrange : GagColors.surface)
-            .clipShape(Capsule())
-            .overlay(
-                Capsule()
-                    .stroke(GagColors.ink, lineWidth: isSelected ? 1.5 : 1)
-            )
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(identifier ?? "")
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        CraveSoftChip(
+            label: label,
+            isSelected: isSelected,
+            systemImage: systemImage,
+            identifier: identifier,
+            action: action
+        )
     }
 }
 
@@ -191,9 +173,13 @@ struct SearchResultsBodyView: View {
                     onTapCategory: { cat in
                         viewModel.selectCategory(cat.name)
                     },
+                    quantityForDish: { id in quickAdd?.quantity(for: id) ?? 0 },
                     onAddDish: { item in
                         viewModel.trackAddToCart(foodItemId: item.id)
                         quickAdd?.quickAdd(item)
+                    },
+                    onDecrementDish: { item in
+                        quickAdd?.decrement(item)
                     }
                 )
                 .padding(.horizontal, 17)
@@ -249,9 +235,11 @@ struct SearchResultsBodyView: View {
                                     .padding(.leading, 8)
                                     .padding(.trailing, 12)
                                     .frame(minHeight: 44)
-                                    .background(GagColors.surface)
-                                    .clipShape(Capsule())
-                                    .overlay(Capsule().stroke(GagColors.ink, lineWidth: 1))
+                                    .craveSurface(
+                                        level: .level1,
+                                        radius: 999,
+                                        fill: GagColors.surfaceElevated
+                                    )
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -338,7 +326,7 @@ struct SearchResultsBodyView: View {
                         .frame(minHeight: 46)
                         .background(GagColors.craveSun)
                         .clipShape(Capsule())
-                        .overlay(Capsule().stroke(GagColors.inkFixed, lineWidth: 1.5))
+                        .craveElevation(.level1, tint: GagColors.craveSun)
                     }
                     .buttonStyle(.plain)
                     .disabled(viewModel.isLoadingMoreDishes)
@@ -385,7 +373,7 @@ struct SearchResultsBodyView: View {
                         .frame(minHeight: 46)
                         .background(GagColors.craveAqua)
                         .clipShape(Capsule())
-                        .overlay(Capsule().stroke(GagColors.inkFixed, lineWidth: 1.5))
+                        .craveElevation(.level1, tint: GagColors.craveAqua)
                     }
                     .buttonStyle(.plain)
                     .disabled(viewModel.isLoadingMoreOutlets)
@@ -399,10 +387,17 @@ struct SearchResultsBodyView: View {
         NavigationLink {
             FoodDetailView(foodId: rankedDish.item.id, outletId: rankedDish.item.outletId)
         } label: {
-            SearchDishResultCard(result: rankedDish) {
-                viewModel.trackAddToCart(foodItemId: rankedDish.item.id)
-                quickAdd?.quickAdd(rankedDish.item)
-            }
+            SearchDishResultCard(
+                result: rankedDish,
+                cartQuantity: quickAdd?.quantity(for: rankedDish.item.id) ?? 0,
+                onAddToCart: {
+                    viewModel.trackAddToCart(foodItemId: rankedDish.item.id)
+                    quickAdd?.quickAdd(rankedDish.item)
+                },
+                onDecrementFromCart: {
+                    quickAdd?.decrement(rankedDish.item)
+                }
+            )
         }
         .buttonStyle(.plain)
         .simultaneousGesture(TapGesture().onEnded {
@@ -436,6 +431,7 @@ struct UnifiedFilterSheetView: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .presentationCornerRadius(GagShapes.radiusSheet)
     }
 
     @ViewBuilder
@@ -508,10 +504,10 @@ struct UnifiedFilterSheetView: View {
                 CraveCategoryPhotoView(category: category)
                     .frame(width: 34, height: 34)
                     .clipped()
-                    .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
+                    .clipShape(GagShapes.cornerRadius(GagShapes.radiusControl))
                     .overlay(
-                        GagShapes.cornerRadius(GagShapes.radiusMedium)
-                            .stroke(GagColors.ink, lineWidth: 1)
+                        GagShapes.cornerRadius(GagShapes.radiusControl)
+                            .stroke(GagColors.cardBorder, lineWidth: 1.25)
                     )
 
                 Text(category.name)

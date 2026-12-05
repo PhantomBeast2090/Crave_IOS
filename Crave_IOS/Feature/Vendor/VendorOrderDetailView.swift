@@ -66,6 +66,15 @@ struct VendorOrderDetailView: View {
                         Spacer()
                         OrderStatusBadge(status: order.status)
                     }
+                    if order.checkoutGroupId != nil {
+                        Text("MULTI-STALL ORDER")
+                            .font(GagTypography.eyebrow)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(GagColors.craveChartreuse.opacity(0.32))
+                            .foregroundStyle(GagColors.inkFixed)
+                            .clipShape(Capsule())
+                    }
                     Text("Pickup: \(order.pickupSlot?.displayTime ?? "N/A")")
                         .font(GagTypography.bodyMedium)
                         .foregroundStyle(GagColors.onSurfaceVariant)

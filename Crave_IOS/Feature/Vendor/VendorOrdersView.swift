@@ -49,9 +49,13 @@ struct VendorOrdersView: View {
                                     .foregroundStyle(selected ? Color(hex: 0xFFFDF9) : GagColors.onSurface)
                                     .padding(.horizontal, GagShapes.spacingM)
                                     .frame(height: 34)
-                                    .background(selected ? GagColors.brandOrange : GagColors.surface)
-                                    .clipShape(Capsule())
-                                    .overlay(Capsule().stroke(GagColors.ink, lineWidth: selected ? 1.5 : 1))
+                                    .craveSurface(
+                                        level: selected ? .level2 : .level1,
+                                        radius: 999,
+                                        fill: selected ? GagColors.brandOrange : GagColors.surfaceElevated,
+                                        borderColor: GagColors.cardBorder,
+                                        borderWidth: selected ? 1.5 : 1.25
+                                    )
                                     .frame(minHeight: 44)
                             }
                             .buttonStyle(.plain)
@@ -80,9 +84,20 @@ struct VendorOrdersView: View {
                                     CravePanel(borderColor: GagColors.ink, padding: GagShapes.spacingM) {
                                         HStack {
                                             VStack(alignment: .leading, spacing: 4) {
-                                                Text(order.orderNumber)
-                                                    .font(GagTypography.mono)
-                                                    .foregroundStyle(GagColors.onSurface)
+                                                HStack(spacing: 6) {
+                                                    Text(order.orderNumber)
+                                                        .font(GagTypography.mono)
+                                                        .foregroundStyle(GagColors.onSurface)
+                                                    if order.checkoutGroupId != nil {
+                                                        Text("MULTI-STALL")
+                                                            .font(GagTypography.eyebrow)
+                                                            .padding(.horizontal, 6)
+                                                            .padding(.vertical, 2)
+                                                            .background(GagColors.craveChartreuse.opacity(0.3))
+                                                            .foregroundStyle(GagColors.inkFixed)
+                                                            .clipShape(Capsule())
+                                                    }
+                                                }
                                                 Text("\(order.items.reduce(0) { $0 + $1.quantity }) item(s) · \(Formatters.price(order.total))")
                                                     .font(GagTypography.bodySmall)
                                                     .foregroundStyle(GagColors.onSurfaceVariant)

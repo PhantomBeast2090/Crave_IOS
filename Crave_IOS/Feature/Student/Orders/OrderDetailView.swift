@@ -155,10 +155,10 @@ struct OrderDetailView: View {
                         CraveDishPhotoView(orderItem: item)
                             .frame(width: 44, height: 44)
                             .clipped()
-                            .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
+                            .clipShape(GagShapes.cornerRadius(GagShapes.radiusControl))
                             .overlay(
-                                GagShapes.cornerRadius(GagShapes.radiusMedium)
-                                    .stroke(GagColors.ink, lineWidth: 1)
+                                GagShapes.cornerRadius(GagShapes.radiusControl)
+                                    .stroke(GagColors.cardBorder, lineWidth: 1.25)
                             )
 
                         VStack(alignment: .leading, spacing: 2) {
@@ -366,11 +366,10 @@ struct OrderDetailView: View {
             .foregroundStyle(GagColors.onSurface)
             .frame(maxWidth: .infinity)
             .frame(height: 48)
-            .background(GagColors.surface)
-            .clipShape(GagShapes.cornerRadius(GagShapes.radiusLarge))
-            .overlay(
-                GagShapes.cornerRadius(GagShapes.radiusLarge)
-                    .stroke(GagColors.ink, lineWidth: 1.5)
+            .craveSurface(
+                level: .level1,
+                radius: GagShapes.radiusButton,
+                fill: GagColors.surfacePrimary
             )
         }
         .buttonStyle(.plain)

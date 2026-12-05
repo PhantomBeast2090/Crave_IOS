@@ -13,6 +13,7 @@ struct ExploreView: View {
     @State private var query = ""
     @State private var activeSheet: ExploreFilterSheet?
     @State private var selectedOutletId: String?
+    @State private var showCartSheet = false
     @FocusState private var isSearchFocused: Bool
 
     var body: some View {
@@ -50,11 +51,27 @@ struct ExploreView: View {
             }
         }
         .quickAddConflictAlert(quickAdd)
+        .sheet(isPresented: $showCartSheet) {
+            NavigationStack { CartView() }
+        }
+        .cravePostAddUpsellSheet { showCartSheet = true }
     }
 
     private func setup() async {
         if quickAdd == nil {
-            quickAdd = QuickAddHelper(repository: appState.repository.cart)
+            quickAdd = QuickAddHelper(
+                repository: appState.repository.cart,
+                intelligence: appState.repository.cartIntelligence,
+                onItemAdded: { item, cart in
+                    Task {
+                        await appState.postAddUpsell.triggerIfEligible(
+                            addedItem: item,
+                            cart: cart,
+                            intelligence: appState.repository.cartIntelligence
+                        )
+                    }
+                }
+            )
         }
         if viewModel == nil {
             let vm = UnifiedSearchViewModel(repository: appState.repository)
@@ -202,10 +219,10 @@ struct ExploreView: View {
                         Image(systemName: "map.fill")
                             .font(.system(size: 20, weight: .bold))
                             .foregroundStyle(GagColors.inkFixed)
-                            .frame(width: 42, height: 42)
+                            .frame(width: 44, height: 44)
                             .background(GagColors.craveAqua)
-                            .clipShape(GagShapes.cornerRadius(GagShapes.radiusMedium))
-                            .overlay(GagShapes.cornerRadius(GagShapes.radiusMedium).stroke(GagColors.inkFixed, lineWidth: 1.5))
+                            .clipShape(GagShapes.cornerRadius(GagShapes.radiusControl))
+                            .craveElevation(.level1, tint: GagColors.craveAqua)
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text("QUAD MARKET MAP")
@@ -280,9 +297,11 @@ struct ExploreView: View {
                             }
                             .padding(.horizontal, 12)
                             .frame(minHeight: 40)
-                            .background(GagColors.surface)
-                            .clipShape(Capsule())
-                            .overlay(Capsule().stroke(GagColors.ink, lineWidth: 1))
+                            .craveSurface(
+                                level: .level1,
+                                radius: 999,
+                                fill: GagColors.surfaceElevated
+                            )
                         }
                         .buttonStyle(.plain)
                     }
@@ -317,7 +336,7 @@ struct ExploreView: View {
                             .frame(minHeight: 44)
                             .background(GagColors.craveSun)
                             .clipShape(Capsule())
-                            .overlay(Capsule().stroke(GagColors.inkFixed, lineWidth: 1.5))
+                            .craveElevation(.level1, tint: GagColors.craveSun)
                         }
                         .buttonStyle(.plain)
                     }
@@ -458,7 +477,7 @@ struct ExploreView: View {
                                                 .frame(height: 44)
                                                 .background(GagColors.craveSun)
                                                 .clipShape(Capsule())
-                                                .overlay(Capsule().stroke(GagColors.inkFixed, lineWidth: 1.5))
+                                                .craveElevation(.level1, tint: GagColors.craveSun)
                                         }
                                         .buttonStyle(.plain)
                                     }
@@ -497,7 +516,12 @@ struct ExploreView: View {
         NavigationLink {
             FoodDetailView(foodId: item.id, outletId: item.outletId)
         } label: {
-            FoodItemCard(item: item, onAddToCart: { quickAdd?.quickAdd(item) })
+            FoodItemCard(
+                item: item,
+                cartQuantity: quickAdd?.quantity(for: item.id) ?? 0,
+                onAddToCart: { quickAdd?.quickAdd(item) },
+                onDecrementFromCart: { quickAdd?.decrement(item) }
+            )
         }
         .buttonStyle(.plain)
     }
@@ -520,15 +544,10 @@ struct ExploreView: View {
 // MARK: - Explore Photo Cards & Chips
 
 private struct ExploreVibePhotoCard: View {
-    @Environment(\.colorScheme) private var colorScheme
     let category: FoodCategory
     let index: Int
     let isSelected: Bool
     let action: () -> Void
-
-    private var hardShadowColor: Color {
-        colorScheme == .dark ? Color.black.opacity(0.65) : GagColors.inkFixed
-    }
 
     var body: some View {
         let tag = DishPhotoCatalog.vibeTag(forCategory: category.name)
@@ -539,7 +558,7 @@ private struct ExploreVibePhotoCard: View {
         Button(action: action) {
             ZStack(alignment: .bottomLeading) {
                 Color.clear
-                    .frame(height: 118)
+                    .frame(height: 120)
                     .frame(maxWidth: .infinity)
                     .overlay {
                         CraveCategoryPhotoView(category: category)
@@ -547,7 +566,7 @@ private struct ExploreVibePhotoCard: View {
                     .clipped()
 
                 LinearGradient(
-                    colors: [.clear, Color.black.opacity(0.32), Color.black.opacity(0.86)],
+                    colors: [.clear, Color.black.opacity(0.28), Color.black.opacity(0.84)],
                     startPoint: .top,
                     endPoint: .bottom
                 )
@@ -562,7 +581,6 @@ private struct ExploreVibePhotoCard: View {
                             .padding(.vertical, 4)
                             .background(pillTint)
                             .clipShape(Capsule())
-                            .overlay(Capsule().stroke(GagColors.inkFixed, lineWidth: 1.25))
                         Spacer()
                     }
 
@@ -583,25 +601,23 @@ private struct ExploreVibePhotoCard: View {
                             .frame(width: 24, height: 24)
                             .background(isSelected ? GagColors.craveChartreuse : GagColors.paper)
                             .clipShape(Circle())
-                            .overlay(Circle().stroke(GagColors.inkFixed, lineWidth: 1.25))
                     }
                 }
                 .padding(10)
             }
-            .frame(height: 118)
-            .clipShape(GagShapes.cornerRadius(GagShapes.radiusBrutal))
+            .frame(height: 120)
+            .clipShape(GagShapes.cornerRadius(GagShapes.radiusCard))
             .overlay(
-                GagShapes.cornerRadius(GagShapes.radiusBrutal)
-                    .stroke(isSelected ? GagColors.brandOrange : GagColors.ink, lineWidth: isSelected ? 2.5 : 2)
+                GagShapes.cornerRadius(GagShapes.radiusCard)
+                    .strokeBorder(
+                        isSelected ? GagColors.brandOrange : Color.white.opacity(0.18),
+                        lineWidth: isSelected ? 2.5 : 0.75
+                    )
             )
-            .background(
-                GagShapes.cornerRadius(GagShapes.radiusBrutal)
-                    .fill(hardShadowColor)
-                    .offset(x: 3, y: 4)
-            )
+            .craveElevation(isSelected ? .level2 : .level1)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(CravePressTiltCardStyle())
         .accessibilityLabel("\(category.name) category")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -616,10 +632,9 @@ private struct ExploreCategoryChip: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 CraveCategoryPhotoView(category: category)
-                    .frame(width: 26, height: 26)
+                    .frame(width: 28, height: 28)
                     .clipped()
                     .clipShape(Circle())
-                    .overlay(Circle().stroke(GagColors.inkFixed, lineWidth: 1))
 
                 Text(category.name)
                     .font(GagTypography.labelMedium)
@@ -627,17 +642,16 @@ private struct ExploreCategoryChip: View {
             }
             .foregroundStyle(isSelected ? Color(hex: 0xFFFDF9) : GagColors.onSurface)
             .padding(.leading, 8)
-            .padding(.trailing, 12)
+            .padding(.trailing, 13)
             .frame(minHeight: 44)
-            .background(isSelected ? GagColors.brandOrange : GagColors.surface)
-            .clipShape(Capsule())
-            .overlay(
-                Capsule()
-                    .stroke(GagColors.ink, lineWidth: isSelected ? 1.75 : 1.25)
+            .craveSurface(
+                level: isSelected ? .level2 : .level1,
+                radius: 999,
+                fill: isSelected ? GagColors.brandOrange : GagColors.surfaceElevated
             )
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(CraveTactileButtonStyle())
         .accessibilityLabel("\(category.name) category")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

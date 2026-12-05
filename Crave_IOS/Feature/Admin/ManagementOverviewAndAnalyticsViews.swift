@@ -225,10 +225,6 @@ struct ManagementAnalyticsView: View {
                                     RoundedRectangle(cornerRadius: 4)
                                         .fill(GagColors.brandOrange)
                                         .frame(width: max(4, geo.size.width * ratio), height: 14)
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 4)
-                                                .stroke(GagColors.ink, lineWidth: 1)
-                                        )
                                 }
                                 .frame(height: 16)
                                 Text(Formatters.price(point.revenue))

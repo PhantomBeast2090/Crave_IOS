@@ -145,11 +145,13 @@ struct SearchView: View {
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(GagColors.onSurface)
                     .frame(width: 44, height: 44)
-                    .background(GagColors.surface)
-                    .clipShape(Circle())
-                    .overlay(Circle().stroke(GagColors.ink, lineWidth: 1.5))
+                    .craveSurface(
+                        level: .level1,
+                        radius: 22,
+                        fill: GagColors.surfaceElevated
+                    )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(CraveTactileButtonStyle())
             .accessibilityLabel("Back")
 
             CraveSearchBarHeader(
@@ -219,9 +221,11 @@ struct SearchView: View {
                                     .accessibilityLabel("Remove \(term) from recent searches")
                                 }
                                 .padding(.trailing, 4)
-                                .background(GagColors.surface)
-                                .clipShape(Capsule())
-                                .overlay(Capsule().stroke(GagColors.ink, lineWidth: 1))
+                                .craveSurface(
+                                    level: .level1,
+                                    radius: 999,
+                                    fill: GagColors.surfaceElevated
+                                )
                             }
                         }
                         .padding(.horizontal, 17)
@@ -255,7 +259,7 @@ struct SearchView: View {
                                     .frame(minHeight: 44)
                                     .background(GagColors.craveSun)
                                     .clipShape(Capsule())
-                                    .overlay(Capsule().stroke(GagColors.inkFixed, lineWidth: 1.5))
+                                    .craveElevation(.level1, tint: GagColors.craveSun)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -309,7 +313,6 @@ struct SearchView: View {
                                         CraveCategoryPhotoView(category: category)
                                             .frame(width: 28, height: 28)
                                             .clipShape(Circle())
-                                            .overlay(Circle().stroke(GagColors.inkFixed, lineWidth: 1))
                                         Text(category.name)
                                             .font(GagTypography.labelMedium)
                                             .foregroundStyle(GagColors.onSurface)
@@ -317,9 +320,11 @@ struct SearchView: View {
                                     .padding(.leading, 8)
                                     .padding(.trailing, 14)
                                     .frame(minHeight: 44)
-                                    .background(GagColors.surface)
-                                    .clipShape(Capsule())
-                                    .overlay(Capsule().stroke(GagColors.ink, lineWidth: 1.25))
+                                    .craveSurface(
+                                        level: .level1,
+                                        radius: 999,
+                                        fill: GagColors.surfaceElevated
+                                    )
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -373,7 +378,12 @@ struct SearchView: View {
                             NavigationLink {
                                 FoodDetailView(foodId: dish.id, outletId: dish.outletId)
                             } label: {
-                                FoodItemCard(item: dish, onAddToCart: { quickAdd?.quickAdd(dish) })
+                                FoodItemCard(
+                                    item: dish,
+                                    cartQuantity: quickAdd?.quantity(for: dish.id) ?? 0,
+                                    onAddToCart: { quickAdd?.quickAdd(dish) },
+                                    onDecrementFromCart: { quickAdd?.decrement(dish) }
+                                )
                             }
                             .buttonStyle(.plain)
                         }
