@@ -34,3 +34,29 @@ nonisolated struct PaymentVerificationResponse: Sendable, Codable {
     let success: Bool
     let message: String
 }
+
+nonisolated struct CreateRazorpayGroupOrderRequest: Encodable, Sendable {
+    let checkoutGroupId: String
+    enum CodingKeys: String, CodingKey {
+        case checkoutGroupId = "checkout_group_id"
+    }
+}
+
+nonisolated struct GroupPaymentVerificationRequest: Sendable, Encodable {
+    let checkoutGroupId: String
+    let razorpayOrderId: String
+    let razorpayPaymentId: String
+    let razorpaySignature: String
+
+    enum CodingKeys: String, CodingKey {
+        case checkoutGroupId = "checkout_group_id"
+        case razorpayOrderId = "razorpay_order_id"
+        case razorpayPaymentId = "razorpay_payment_id"
+        case razorpaySignature = "razorpay_signature"
+    }
+}
+
+nonisolated struct RefundResult: Sendable, Hashable {
+    let razorpayRefundId: String?
+    let status: String
+}

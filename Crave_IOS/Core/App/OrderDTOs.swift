@@ -186,6 +186,9 @@ nonisolated struct OrderDto: Decodable, Sendable {
     let paymentMethod: PaymentMethod
     let specialInstructions: String?
     let qrToken: String?
+    let checkoutGroupId: String?
+    let discountAmount: Double
+    let refundStatus: String?
 
     enum CodingKeys: String, CodingKey {
         case id, items, subtotal, tax, total, status
@@ -211,6 +214,9 @@ nonisolated struct OrderDto: Decodable, Sendable {
         case paymentMethod = "payment_method"
         case specialInstructions = "special_instructions"
         case qrToken = "qr_token"
+        case checkoutGroupId = "checkout_group_id"
+        case discountAmount = "discount_amount"
+        case refundStatus = "refund_status"
     }
 
     init(from decoder: any Decoder) throws {
@@ -252,6 +258,9 @@ nonisolated struct OrderDto: Decodable, Sendable {
         paymentMethod = PaymentMethod(fromString: dtoString(c, .paymentMethod, defaultValue: "PAY_AT_COUNTER"))
         specialInstructions = dtoOptString(c, .specialInstructions)
         qrToken = dtoOptString(c, .qrToken)
+        checkoutGroupId = dtoOptString(c, .checkoutGroupId)
+        discountAmount = dtoDouble(c, .discountAmount)
+        refundStatus = dtoOptString(c, .refundStatus)
     }
 
     func toDomain() -> Order {
@@ -265,7 +274,147 @@ nonisolated struct OrderDto: Decodable, Sendable {
               preparingAt: preparingAt, readyAt: readyAt, pickedUpAt: pickedUpAt,
               cancelledAt: cancelledAt, cancellationReason: cancellationReason,
               paymentStatus: paymentStatus, paymentMethod: paymentMethod,
-              specialInstructions: specialInstructions, qrToken: qrToken)
+              specialInstructions: specialInstructions, qrToken: qrToken,
+              checkoutGroupId: checkoutGroupId, discountAmount: discountAmount, refundStatus: refundStatus)
+    }
+}
+
+nonisolated struct PlaceOrdersBatchItemParam: Encodable, Sendable {
+    let cartId: String
+    let pickupSlotId: String
+    let specialInstructions: String?
+
+    enum CodingKeys: String, CodingKey {
+        case cartId = "cart_id"
+        case pickupSlotId = "pickup_slot_id"
+        case specialInstructions = "special_instructions"
+    }
+}
+
+nonisolated struct ReserveSlotSelectionParam: Encodable, Sendable {
+    let outletId: String
+    let pickupSlotId: String
+
+    enum CodingKeys: String, CodingKey {
+        case outletId = "outlet_id"
+        case pickupSlotId = "pickup_slot_id"
+    }
+}
+
+nonisolated struct ReservePickupSlotsRpcParams: Encodable, Sendable {
+    let selections: [ReserveSlotSelectionParam]
+    let holdMinutes: Int
+
+    enum CodingKeys: String, CodingKey {
+        case selections = "p_selections"
+        case holdMinutes = "p_hold_minutes"
+    }
+}
+
+nonisolated struct PlaceOrdersBatchRpcParams: Encodable, Sendable {
+    let items: [PlaceOrdersBatchItemParam]
+    let paymentMethod: String
+    let clientSessionId: String
+    let rewardRuleId: String?
+
+    enum CodingKeys: String, CodingKey {
+        case items = "p_items"
+        case paymentMethod = "p_payment_method"
+        case clientSessionId = "p_client_session_id"
+        case rewardRuleId = "p_reward_rule_id"
+    }
+}
+
+nonisolated struct BatchCheckoutChildSummaryDto: Decodable, Sendable {
+    let orderId: String
+    let orderNumber: String
+    let outletId: String
+    let outletName: String
+    let total: Double
+
+    enum CodingKeys: String, CodingKey {
+        case orderId = "order_id"
+        case orderNumber = "order_number"
+        case outletId = "outlet_id"
+        case outletName = "outlet_name"
+        case total
+    }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        orderId = dtoString(c, .orderId)
+        orderNumber = dtoString(c, .orderNumber)
+        outletId = dtoString(c, .outletId)
+        outletName = dtoString(c, .outletName)
+        total = dtoDouble(c, .total)
+    }
+}
+
+nonisolated struct PlaceOrdersBatchResultDto: Decodable, Sendable {
+    let checkoutGroupId: String
+    let groupNumber: String
+    let subtotal: Double
+    let discountAmount: Double
+    let tax: Double
+    let total: Double
+    let orders: [BatchCheckoutChildSummaryDto]
+
+    enum CodingKeys: String, CodingKey {
+        case checkoutGroupId = "checkout_group_id"
+        case groupNumber = "group_number"
+        case subtotal
+        case discountAmount = "discount_amount"
+        case tax, total, orders
+    }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        checkoutGroupId = dtoString(c, .checkoutGroupId)
+        groupNumber = dtoString(c, .groupNumber)
+        subtotal = dtoDouble(c, .subtotal)
+        discountAmount = dtoDouble(c, .discountAmount)
+        tax = dtoDouble(c, .tax)
+        total = dtoDouble(c, .total)
+        orders = (try? c.decodeIfPresent([BatchCheckoutChildSummaryDto].self, forKey: .orders)) ?? []
+    }
+}
+
+nonisolated struct CheckoutGroupRowDto: Decodable, Sendable {
+    let id: String
+    let groupNumber: String
+    let userId: String
+    let subtotal: Double
+    let discountAmount: Double
+    let tax: Double
+    let total: Double
+    let paymentMethod: PaymentMethod
+    let paymentStatus: PaymentStatus
+    let status: CheckoutGroupStatus
+    let createdAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, subtotal, tax, total, status
+        case groupNumber = "group_number"
+        case userId = "user_id"
+        case discountAmount = "discount_amount"
+        case paymentMethod = "payment_method"
+        case paymentStatus = "payment_status"
+        case createdAt = "created_at"
+    }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        groupNumber = dtoString(c, .groupNumber)
+        userId = dtoString(c, .userId)
+        subtotal = dtoDouble(c, .subtotal)
+        discountAmount = dtoDouble(c, .discountAmount)
+        tax = dtoDouble(c, .tax)
+        total = dtoDouble(c, .total)
+        paymentMethod = PaymentMethod(fromString: dtoString(c, .paymentMethod, defaultValue: "ONLINE"))
+        paymentStatus = PaymentStatus(fromString: dtoString(c, .paymentStatus, defaultValue: "PENDING"))
+        status = CheckoutGroupStatus(fromString: dtoString(c, .status, defaultValue: "PLACED"))
+        createdAt = dtoString(c, .createdAt)
     }
 }
 

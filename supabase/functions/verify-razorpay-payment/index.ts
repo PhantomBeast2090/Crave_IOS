@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
-import { HmacSha256 } from "https://deno.land/std@0.160.0/hash/sha256.ts";
+import { HmacSha256 } from "https://deno.land/std@0.160.0/hash/sha256.ts"
 
 const RAZORPAY_KEY_SECRET = Deno.env.get('RAZORPAY_KEY_SECRET')
 
@@ -32,9 +32,7 @@ serve(async (req) => {
     }
 
     const authHeader = req.headers.get('Authorization')
-    if (!authHeader) {
-      throw new Error('Unauthorized')
-    }
+    if (!authHeader) throw new Error('Unauthorized')
 
     const supabaseClient = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
@@ -42,9 +40,6 @@ serve(async (req) => {
       { global: { headers: { Authorization: authHeader } } }
     )
 
-    // Privileged client: ONLY used for mark_payment_verified, and only after the user is authenticated,
-    // owns the payment (RLS-scoped select below) and the HMAC signature has been checked.
-    // (mark_payment_verified is revoked from anon/authenticated by 013_secure_mark_payment_verified_DRAFT.sql.)
     const supabaseAdmin = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
@@ -53,46 +48,87 @@ serve(async (req) => {
     const { data: { user }, error: authError } = await supabaseClient.auth.getUser()
     if (authError || !user) throw new Error('Unauthorized')
 
-    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, order_id } = await req.json()
+    const body = await req.json()
+    const razorpay_order_id = body?.razorpay_order_id as string | undefined
+    const razorpay_payment_id = body?.razorpay_payment_id as string | undefined
+    const razorpay_signature = body?.razorpay_signature as string | undefined
+    const order_id = body?.order_id as string | undefined
+    const checkout_group_id = body?.checkout_group_id as string | undefined
 
-    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature || !order_id) {
+    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature || (!order_id && !checkout_group_id)) {
       throw new Error('Missing verification parameters')
     }
 
-    // 1. Fetch the stored Razorpay Order ID to ensure client didn't spoof it
+    const expectedSignature = new HmacSha256(RAZORPAY_KEY_SECRET)
+      .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+      .toString()
+
+    const signatureValid = timingSafeEqualString(
+      expectedSignature.toLowerCase(),
+      String(razorpay_signature).toLowerCase()
+    )
+
+    if (checkout_group_id) {
+      const { data: group, error: groupError } = await supabaseAdmin
+        .from('checkout_groups')
+        .select('id, user_id, razorpay_order_id')
+        .eq('id', checkout_group_id)
+        .single()
+
+      if (groupError || !group) throw new Error('Checkout group not found')
+      if (group.user_id !== user.id) throw new Error('Unauthorized')
+      if (group.razorpay_order_id !== razorpay_order_id) throw new Error('Razorpay Order ID mismatch')
+
+      if (!signatureValid) {
+        await supabaseAdmin.rpc('mark_group_payment_verified', {
+          p_checkout_group_id: checkout_group_id,
+          p_razorpay_payment_id: razorpay_payment_id,
+          p_razorpay_signature: razorpay_signature,
+          p_status: 'FAILED',
+        })
+        throw new Error('Invalid payment signature')
+      }
+
+      const { error: rpcError } = await supabaseAdmin.rpc('mark_group_payment_verified', {
+        p_checkout_group_id: checkout_group_id,
+        p_razorpay_payment_id: razorpay_payment_id,
+        p_razorpay_signature: razorpay_signature,
+        p_status: 'PAID',
+      })
+      if (rpcError) throw rpcError
+
+      return new Response(
+        JSON.stringify({ success: true, message: 'Consolidated group payment verified' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
+    }
+
+    // Single-order verification
     const { data: payment, error: payError } = await supabaseClient
       .from('payments')
       .select('razorpay_order_id, status')
-      .eq('order_id', order_id)
+      .eq('order_id', order_id!)
       .single()
 
     if (payError || !payment) throw new Error('Order not found')
     if (payment.razorpay_order_id !== razorpay_order_id) throw new Error('Razorpay Order ID mismatch')
 
-    // 2. Verify Signature (constant-time comparison)
-    const expectedSignature = new HmacSha256(RAZORPAY_KEY_SECRET)
-      .update(`${razorpay_order_id}|${razorpay_payment_id}`)
-      .toString();
-
-    if (!timingSafeEqualString(expectedSignature.toLowerCase(), String(razorpay_signature).toLowerCase())) {
-      // Mark payment as FAILED if signature is invalid
+    if (!signatureValid) {
       await supabaseAdmin.rpc('mark_payment_verified', {
         p_order_id: order_id,
         p_razorpay_payment_id: razorpay_payment_id,
         p_razorpay_signature: razorpay_signature,
-        p_status: 'FAILED'
+        p_status: 'FAILED',
       })
       throw new Error('Invalid payment signature')
     }
 
-    // 3. Mark as PAID (Idempotent)
     const { error: rpcError } = await supabaseAdmin.rpc('mark_payment_verified', {
       p_order_id: order_id,
       p_razorpay_payment_id: razorpay_payment_id,
       p_razorpay_signature: razorpay_signature,
-      p_status: 'PAID'
+      p_status: 'PAID',
     })
-
     if (rpcError) throw rpcError
 
     return new Response(

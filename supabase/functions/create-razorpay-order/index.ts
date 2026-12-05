@@ -23,9 +23,7 @@ serve(async (req) => {
     }
 
     const authHeader = req.headers.get('Authorization')
-    if (!authHeader) {
-      throw new Error('Unauthorized')
-    }
+    if (!authHeader) throw new Error('Unauthorized')
 
     const supabaseClient = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
@@ -33,36 +31,142 @@ serve(async (req) => {
       { global: { headers: { Authorization: authHeader } } }
     )
 
+    const supabaseAdmin = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+    )
+
     const { data: { user }, error: authError } = await supabaseClient.auth.getUser()
     if (authError || !user) throw new Error('Unauthorized')
 
-    const { order_id } = await req.json()
-    if (!order_id) throw new Error('order_id is required')
+    const body = await req.json()
+    const order_id = body?.order_id as string | undefined
+    const checkout_group_id = body?.checkout_group_id as string | undefined
 
-    // 1. Fetch internal payment record
-    // We join with orders to verify ownership via RLS
-    const { data: payment, error: payError } = await supabaseClient
+    if (!order_id && !checkout_group_id) {
+      throw new Error('order_id or checkout_group_id is required')
+    }
+
+    const auth = btoa(`${RAZORPAY_KEY_ID}:${RAZORPAY_KEY_SECRET}`)
+
+    if (checkout_group_id) {
+      // Multi-outlet consolidated payment against parent checkout_groups row
+      const { data: group, error: groupError } = await supabaseAdmin
+        .from('checkout_groups')
+        .select('id, user_id, total, payment_status, razorpay_order_id')
+        .eq('id', checkout_group_id)
+        .single()
+
+      if (groupError || !group) throw new Error('Checkout group not found')
+      if (group.user_id !== user.id) throw new Error('Unauthorized access to checkout group')
+      if (group.payment_status === 'PAID' || group.payment_status === 'CAPTURED') {
+        throw new Error('Checkout group is already paid')
+      }
+
+      const amountInPaise = Math.round(Number.parseFloat(String(group.total)) * 100)
+      if (!Number.isFinite(amountInPaise) || amountInPaise <= 0) {
+        throw new Error('Invalid consolidated payment amount')
+      }
+
+      // Idempotent return if Razorpay order already minted
+      if (group.razorpay_order_id) {
+        return new Response(
+          JSON.stringify({
+            razorpay_order_id: group.razorpay_order_id,
+            amount: amountInPaise,
+            key_id: RAZORPAY_KEY_ID,
+            currency: 'INR',
+          }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        )
+      }
+
+      const response = await fetch('https://api.razorpay.com/v1/orders', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Basic ${auth}`,
+        },
+        body: JSON.stringify({
+          amount: amountInPaise,
+          currency: 'INR',
+          receipt: `grp_${checkout_group_id.slice(0, 32)}`,
+          notes: {
+            checkout_group_id,
+            user_id: user.id,
+          },
+        }),
+      })
+
+      const rzpOrder = await response.json()
+      if (!response.ok || !rzpOrder.id) {
+        throw new Error(rzpOrder?.error?.description ?? 'Failed to create consolidated Razorpay order')
+      }
+
+      const { error: groupUpdateErr } = await supabaseAdmin
+        .from('checkout_groups')
+        .update({ razorpay_order_id: rzpOrder.id, updated_at: new Date().toISOString() })
+        .eq('id', checkout_group_id)
+      if (groupUpdateErr) throw groupUpdateErr
+
+      const { error: payUpdateErr } = await supabaseAdmin
+        .from('payments')
+        .update({
+          razorpay_order_id: rzpOrder.id,
+          gateway_provider: 'RAZORPAY',
+          status: 'CREATED',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('checkout_group_id', checkout_group_id)
+      if (payUpdateErr) throw payUpdateErr
+
+      return new Response(
+        JSON.stringify({
+          razorpay_order_id: rzpOrder.id,
+          amount: amountInPaise,
+          key_id: RAZORPAY_KEY_ID,
+          currency: 'INR',
+        }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
+    }
+
+    // Single-order payment flow (backward compatible + fixed admin RLS write + idempotency)
+    const { data: payment, error: payError } = await supabaseAdmin
       .from('payments')
-      .select('*, orders!inner(user_id, status)')
-      .eq('order_id', order_id)
+      .select('*, orders!inner(user_id, status, payment_status)')
+      .eq('order_id', order_id!)
       .single()
 
     if (payError || !payment) throw new Error('Order/Payment not found or access denied')
     if (payment.orders.user_id !== user.id) throw new Error('Unauthorized access to order')
+    if (payment.orders.payment_status === 'PAID' || payment.orders.payment_status === 'CAPTURED') {
+      throw new Error('Order is already paid')
+    }
 
-    // 2. Prepare Razorpay Order (amount must be in paise)
     const parsedAmount = Number.parseFloat(String(payment.amount))
     const amountInPaise = Math.round(parsedAmount * 100)
     if (!Number.isFinite(amountInPaise) || amountInPaise <= 0) {
       throw new Error('Invalid order payment amount')
     }
 
-    const auth = btoa(`${RAZORPAY_KEY_ID}:${RAZORPAY_KEY_SECRET}`)
+    if (payment.razorpay_order_id && payment.status === 'CREATED') {
+      return new Response(
+        JSON.stringify({
+          razorpay_order_id: payment.razorpay_order_id,
+          amount: amountInPaise,
+          key_id: RAZORPAY_KEY_ID,
+          currency: 'INR',
+        }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
+    }
+
     const response = await fetch('https://api.razorpay.com/v1/orders', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Basic ${auth}`
+        'Authorization': `Basic ${auth}`,
       },
       body: JSON.stringify({
         amount: amountInPaise,
@@ -70,26 +174,25 @@ serve(async (req) => {
         receipt: order_id,
         notes: {
           internal_order_id: order_id,
-          user_id: user.id
-        }
-      })
+          user_id: user.id,
+        },
+      }),
     })
 
     const rzpOrder = await response.json()
     if (!response.ok || !rzpOrder.id) {
-      console.error('Razorpay Error:', rzpOrder)
       throw new Error(rzpOrder?.error?.description ?? 'Failed to create Razorpay order')
     }
 
-    // 3. Update payment record with Razorpay Order ID
-    const { error: updateError } = await supabaseClient
+    const { error: updateError } = await supabaseAdmin
       .from('payments')
       .update({
         razorpay_order_id: rzpOrder.id,
         gateway_provider: 'RAZORPAY',
-        status: 'CREATED'
+        status: 'CREATED',
+        updated_at: new Date().toISOString(),
       })
-      .eq('order_id', order_id)
+      .eq('order_id', order_id!)
 
     if (updateError) throw updateError
 
@@ -98,7 +201,7 @@ serve(async (req) => {
         razorpay_order_id: rzpOrder.id,
         amount: amountInPaise,
         key_id: RAZORPAY_KEY_ID,
-        currency: 'INR'
+        currency: 'INR',
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     )

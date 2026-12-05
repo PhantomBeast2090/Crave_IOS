@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
-import { HmacSha256 } from "https://deno.land/std@0.160.0/hash/sha256.ts";
+import { HmacSha256 } from "https://deno.land/std@0.160.0/hash/sha256.ts"
 
 const WEBHOOK_SECRET = Deno.env.get('RAZORPAY_WEBHOOK_SECRET')
 
@@ -15,16 +15,16 @@ function timingSafeEqualString(a: string, b: string): boolean {
 
 serve(async (req) => {
   const signature = req.headers.get('x-razorpay-signature')
+  const eventId = req.headers.get('x-razorpay-event-id')
   const body = await req.text()
 
   if (!signature || !WEBHOOK_SECRET) {
     return new Response('Unauthorized', { status: 401 })
   }
 
-  // Verify Webhook Signature (constant-time comparison)
   const expectedSignature = new HmacSha256(WEBHOOK_SECRET)
     .update(body)
-    .toString();
+    .toString()
 
   if (!timingSafeEqualString(expectedSignature.toLowerCase(), signature.toLowerCase())) {
     return new Response('Invalid Signature', { status: 401 })
@@ -37,42 +37,90 @@ serve(async (req) => {
     return new Response('Invalid JSON', { status: 400 })
   }
 
-  const event = payload?.event
-  const payment = payload?.payload?.payment?.entity
-  const razorpayOrderId = payment?.order_id
-
-  if (!razorpayOrderId) {
-    // Acknowledge unrelated events cleanly so Razorpay does not retry needlessly.
-    return new Response('ok', { status: 200 })
-  }
-
   const supabaseAdmin = createClient(
     Deno.env.get('SUPABASE_URL') ?? '',
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
   )
 
-  try {
-    // Map Razorpay events to our DB updates
-    if (event === 'payment.captured') {
-      const { data: payRecord } = await supabaseAdmin
-        .from('payments')
-        .select('order_id')
-        .eq('razorpay_order_id', razorpayOrderId)
-        .single()
+  const event = String(payload?.event ?? '')
 
-      if (payRecord && payment?.id) {
-        await supabaseAdmin.rpc('mark_payment_verified', {
-          p_order_id: payRecord.order_id,
-          p_razorpay_payment_id: payment.id,
-          p_razorpay_signature: 'webhook', // Verified via x-razorpay-signature above
-          p_status: 'PAID'
-        })
+  try {
+    // Webhook replay idempotency via X-Razorpay-Event-ID
+    if (eventId) {
+      const { error: replayErr } = await supabaseAdmin
+        .from('razorpay_webhook_events')
+        .insert({ event_id: eventId, event_type: event, payload })
+      if (replayErr && replayErr.code === '23505') {
+        return new Response('ok', { status: 200 })
       }
-    } else if (event === 'payment.failed') {
+    }
+
+    const payment = payload?.payload?.payment?.entity
+    const refund = payload?.payload?.refund?.entity
+    const razorpayOrderId = payment?.order_id
+
+    if (event === 'payment.captured' && razorpayOrderId && payment?.id) {
+      // Check multi-outlet checkout_groups first
+      const { data: groupRecord } = await supabaseAdmin
+        .from('checkout_groups')
+        .select('id')
+        .eq('razorpay_order_id', razorpayOrderId)
+        .maybeSingle()
+
+      if (groupRecord) {
+        await supabaseAdmin.rpc('mark_group_payment_verified', {
+          p_checkout_group_id: groupRecord.id,
+          p_razorpay_payment_id: payment.id,
+          p_razorpay_signature: 'webhook',
+          p_status: 'PAID',
+        })
+      } else {
+        const { data: payRecord } = await supabaseAdmin
+          .from('payments')
+          .select('order_id')
+          .eq('razorpay_order_id', razorpayOrderId)
+          .maybeSingle()
+
+        if (payRecord) {
+          await supabaseAdmin.rpc('mark_payment_verified', {
+            p_order_id: payRecord.order_id,
+            p_razorpay_payment_id: payment.id,
+            p_razorpay_signature: 'webhook',
+            p_status: 'PAID',
+          })
+        }
+      }
+    } else if (event === 'payment.failed' && razorpayOrderId) {
       await supabaseAdmin
         .from('payments')
-        .update({ status: 'FAILED' })
+        .update({ status: 'FAILED', updated_at: new Date().toISOString() })
         .eq('razorpay_order_id', razorpayOrderId)
+
+      await supabaseAdmin
+        .from('checkout_groups')
+        .update({ payment_status: 'FAILED', updated_at: new Date().toISOString() })
+        .eq('razorpay_order_id', razorpayOrderId)
+    } else if ((event === 'refund.processed' || event === 'refund.created' || event === 'refund.failed') && refund?.id) {
+      const targetStatus =
+        event === 'refund.processed' ? 'PROCESSED' :
+        event === 'refund.failed' ? 'FAILED' : 'PROCESSING'
+
+      const { data: refundRow } = await supabaseAdmin
+        .from('refunds')
+        .update({
+          status: targetStatus,
+          processed_at: targetStatus === 'PROCESSED' ? new Date().toISOString() : null,
+        })
+        .eq('razorpay_refund_id', refund.id)
+        .select('order_id')
+        .maybeSingle()
+
+      if (refundRow && targetStatus === 'PROCESSED') {
+        await supabaseAdmin
+          .from('orders')
+          .update({ payment_status: 'REFUNDED', updated_at: new Date().toISOString() })
+          .eq('id', refundRow.order_id)
+      }
     }
 
     return new Response('ok', { status: 200 })
