@@ -5,54 +5,53 @@ import SwiftUI
 // Direct SwiftUI equivalents of Android `core/ui/component/CraveStyle.kt`.
 // =============================================================================
 
-/// Elevated Neo-Brutalist card with a 2pt ink border and hard offset shadow.
+/// Soft-depth elevated card preserving `CraveBrutalCard` call-site compatibility.
 struct CraveBrutalCard<Content: View>: View {
-    @Environment(\.colorScheme) private var colorScheme
-
-    var background: Color = GagColors.surface
-    var borderColor: Color = GagColors.ink
-    var cornerRadius: CGFloat = GagShapes.radiusBrutal
-    var shadowOffset: CGSize = CGSize(width: 4, height: 5)
+    var background: Color = GagColors.surfacePrimary
+    var borderColor: Color = GagColors.cardBorder
+    var cornerRadius: CGFloat = GagShapes.radiusCard
+    var shadowOffset: CGSize = .zero
     var padding: CGFloat = GagShapes.spacingL
     @ViewBuilder let content: () -> Content
 
-    private var hardShadowColor: Color {
-        colorScheme == .dark ? Color.black.opacity(0.65) : GagColors.inkFixed
+    private var resolvedBorder: Color {
+        borderColor == GagColors.ink ? GagColors.cardBorder : borderColor
     }
 
     var body: some View {
         content()
             .padding(padding)
-            .background(background)
-            .clipShape(GagShapes.cornerRadius(cornerRadius))
-            .overlay(
-                GagShapes.cornerRadius(cornerRadius)
-                    .stroke(borderColor, lineWidth: 2)
-            )
-            .background(
-                GagShapes.cornerRadius(cornerRadius)
-                    .fill(hardShadowColor)
-                    .offset(shadowOffset)
+            .craveSurface(
+                level: .level1,
+                radius: cornerRadius,
+                fill: background,
+                borderColor: resolvedBorder,
+                borderWidth: 1.5
             )
     }
 }
 
-/// Flat Paper+Ink surface panel with a 1pt outline stroke.
+/// Crisp-bordered tonal surface panel with Soft-Depth elevation.
 struct CravePanel<Content: View>: View {
-    var background: Color = GagColors.surface
-    var borderColor: Color = GagColors.outline
-    var cornerRadius: CGFloat = GagShapes.radiusXLarge
+    var background: Color = GagColors.surfacePrimary
+    var borderColor: Color = GagColors.cardBorder
+    var cornerRadius: CGFloat = GagShapes.radiusCard
     var padding: CGFloat = GagShapes.spacingL
     @ViewBuilder let content: () -> Content
+
+    private var resolvedBorder: Color {
+        borderColor == GagColors.ink ? GagColors.cardBorder : borderColor
+    }
 
     var body: some View {
         content()
             .padding(padding)
-            .background(background)
-            .clipShape(GagShapes.cornerRadius(cornerRadius))
-            .overlay(
-                GagShapes.cornerRadius(cornerRadius)
-                    .stroke(borderColor, lineWidth: 1)
+            .craveSurface(
+                level: .level1,
+                radius: cornerRadius,
+                fill: background,
+                borderColor: resolvedBorder,
+                borderWidth: 1.5
             )
     }
 }
@@ -95,7 +94,7 @@ struct CraveHeading: View {
     }
 }
 
-/// Slightly tilted pill sticker tag matching Android `CraveSticker`.
+/// Slightly tilted pill sticker badge with refined contact elevation.
 struct CraveSticker: View {
     let text: String
     var tint: Color = GagColors.craveChartreuse
@@ -113,91 +112,51 @@ struct CraveSticker: View {
             .clipShape(Capsule())
             .overlay(
                 Capsule()
-                    .stroke(GagColors.inkFixed, lineWidth: 1.5)
+                    .strokeBorder(GagColors.inkFixed, lineWidth: 1.25)
             )
+            .craveElevation(.level1)
             .rotationEffect(.degrees(rotationDegrees))
     }
 }
 
-/// Tilted circular icon badge with 2pt ink border and hard shadow (`CraveBlob`).
+/// Crisp-bordered, soft-elevated circular icon medallion (`CraveBlob`).
 struct CraveBlob: View {
-    @Environment(\.colorScheme) private var colorScheme
-
     let systemImage: String
     var tint: Color = GagColors.craveSun
     var foreground: Color = GagColors.inkFixed
     var size: CGFloat = 68
 
-    private var hardShadowColor: Color {
-        colorScheme == .dark ? Color.black.opacity(0.65) : GagColors.inkFixed
-    }
-
     var body: some View {
         ZStack {
-            Circle()
-                .fill(hardShadowColor)
-                .frame(width: size, height: size)
-                .offset(x: 2, y: 3)
-
             Circle()
                 .fill(tint)
                 .frame(width: size, height: size)
                 .overlay(
-                    Circle().stroke(GagColors.inkFixed, lineWidth: 2)
+                    Circle().strokeBorder(GagColors.inkFixed, lineWidth: 1.5)
                 )
+                .craveElevation(.level2, tint: tint)
 
             Image(systemName: systemImage)
                 .font(.system(size: size * 0.42, weight: .bold))
                 .foregroundStyle(foreground)
         }
-        .rotationEffect(.degrees(-10))
+        .rotationEffect(.degrees(-8))
         .accessibilityHidden(true)
     }
 }
 
-/// Tilted orange square `"C"` + `"RAVE"` + orange `"✦"` matching `CraveBrandMark`.
+/// Glossy Crave wordmark with bitten "C", electric lime sparks, and underline swoop.
+/// Automatically adapts between Orange+Lime (Day Market) and Cream+Orange+Lime (Night Market).
 struct CraveBrandMark: View {
-    @Environment(\.colorScheme) private var colorScheme
     var scale: CGFloat = 1.0
 
-    private var squareSize: CGFloat { 32 * scale }
-
     var body: some View {
-        HStack(spacing: 6 * scale) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8 * scale, style: .continuous)
-                    .fill(colorScheme == .dark ? Color.black.opacity(0.65) : GagColors.inkFixed)
-                    .frame(width: squareSize, height: squareSize)
-                    .offset(x: 2 * scale, y: 2.5 * scale)
-
-                RoundedRectangle(cornerRadius: 8 * scale, style: .continuous)
-                    .fill(GagColors.brandOrange)
-                    .frame(width: squareSize, height: squareSize)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8 * scale, style: .continuous)
-                            .stroke(GagColors.ink, lineWidth: 1.75)
-                    )
-
-                Text("C")
-                    .font(CraveFonts.grotesk(size: 19 * scale, weight: .heavy, relativeTo: .title3))
-                    .foregroundStyle(Color(hex: 0xFFFDF9))
-            }
-            .rotationEffect(.degrees(-8))
-
-            HStack(spacing: 1.5 * scale) {
-                Text("RAVE")
-                    .font(CraveFonts.grotesk(size: 22 * scale, weight: .heavy, relativeTo: .title2))
-                    .tracking(-0.8)
-                    .foregroundStyle(GagColors.onBackground)
-
-                Text("✦")
-                    .font(.system(size: 13 * scale, weight: .bold))
-                    .foregroundStyle(GagColors.brandOrange)
-                    .baselineOffset(6 * scale)
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Crave")
+        Image("CraveWordmark")
+            .resizable()
+            .scaledToFit()
+            .frame(height: 36 * scale)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Crave")
     }
 }
 

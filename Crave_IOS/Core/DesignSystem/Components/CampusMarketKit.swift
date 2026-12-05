@@ -176,13 +176,14 @@ struct RotatingStarburstBadge: View {
 
     var body: some View {
         ZStack {
-            StarburstShape(points: 12, innerRatio: 0.66)
-                .fill(tint)
-                .frame(width: size, height: size)
-                .overlay(
-                    StarburstShape(points: 12, innerRatio: 0.66)
-                        .stroke(GagColors.inkFixed, lineWidth: 1.5)
-                )
+                StarburstShape(points: 12, innerRatio: 0.72)
+                    .fill(tint)
+                    .frame(width: size, height: size)
+                    .overlay(
+                        StarburstShape(points: 12, innerRatio: 0.72)
+                            .stroke(GagColors.inkFixed, lineWidth: 1.25)
+                    )
+                .craveElevation(.level1, tint: tint)
                 .rotationEffect(.degrees(spinning ? 360 : 0))
                 .animation(
                     reduceMotion ? nil : .linear(duration: 18).repeatForever(autoreverses: false),
@@ -190,10 +191,11 @@ struct RotatingStarburstBadge: View {
                 )
 
             Text(label.uppercased())
-                .font(GagTypography.eyebrow)
+                .font(.system(size: 7.5, weight: .black, design: .monospaced))
+                .lineSpacing(-1)
                 .foregroundStyle(GagColors.inkFixed)
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, 4)
+                .padding(.horizontal, 6)
         }
         .onAppear {
             if !reduceMotion { spinning = true }
@@ -219,8 +221,8 @@ struct StallAwningStripe: View {
                 ctx.fill(Path(rect), with: .color(color))
             }
             var bottomBorder = Path()
-            bottomBorder.move(to: CGPoint(x: 0, y: size.height - 1))
-            bottomBorder.addLine(to: CGPoint(x: size.width, y: size.height - 1))
+            bottomBorder.move(to: CGPoint(x: 0, y: size.height - 0.75))
+            bottomBorder.addLine(to: CGPoint(x: size.width, y: size.height - 0.75))
             ctx.stroke(bottomBorder, with: .color(GagColors.inkFixed), lineWidth: 1.5)
         }
         .frame(height: height)
@@ -248,13 +250,16 @@ struct MarketThemeToggleButton: View {
             }
         } label: {
             ZStack {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(isNight ? GagColors.inkFixed : GagColors.craveSun)
-                    .frame(width: 34, height: 34)
+                Circle()
+                    .fill(isNight ? GagColors.surfaceElevated : GagColors.craveSun.opacity(0.92))
+                    .frame(width: 36, height: 36)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(isNight ? GagColors.craveSun : GagColors.inkFixed, lineWidth: 1.5)
+                        Circle().strokeBorder(
+                            GagColors.cardBorder,
+                            lineWidth: 1.25
+                        )
                     )
+                    .craveElevation(.level1)
 
                 Image(systemName: isNight ? "sun.max.fill" : "moon.stars.fill")
                     .font(.system(size: 15, weight: .bold))
@@ -322,14 +327,18 @@ struct FloatingMarketTrayBar: View {
                 Text("\(cart.totalItems)")
                     .font(GagTypography.titleSmall)
                     .foregroundStyle(GagColors.inkFixed)
-                    .frame(minWidth: 30, minHeight: 30)
+                    .frame(minWidth: 32, minHeight: 32)
                     .background(GagColors.craveChartreuse)
                     .clipShape(Circle())
-                    .overlay(Circle().stroke(GagColors.inkFixed, lineWidth: 1.5))
+                    .overlay(Circle().strokeBorder(GagColors.inkFixed, lineWidth: 1))
                     .contentTransition(.numericText())
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(cart.outletName.isEmpty ? "Single Stall Tray" : cart.outletName)
+                    Text(
+                        cart.isMultiOutlet
+                            ? "\(cart.outletCount) Stalls · \(cart.totalItems) items"
+                            : (cart.outletName.isEmpty ? "Single Stall Tray" : cart.outletName)
+                    )
                         .font(GagTypography.labelLarge)
                         .foregroundStyle(Color(hex: 0xFFFDF9))
                         .lineLimit(1)
@@ -345,21 +354,27 @@ struct FloatingMarketTrayBar: View {
                 Text("Checkout →")
                     .font(GagTypography.labelLarge)
                     .foregroundStyle(GagColors.inkFixed)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
                     .background(GagColors.craveChartreuse)
                     .clipShape(Capsule())
-                    .overlay(Capsule().stroke(GagColors.inkFixed, lineWidth: 1.5))
+                    .overlay(Capsule().strokeBorder(GagColors.inkFixed, lineWidth: 1))
             }
             .padding(.horizontal, GagShapes.spacingM)
-            .padding(.vertical, 10)
-            .background(GagColors.inkFixed)
-            .clipShape(GagShapes.cornerRadius(GagShapes.radiusXLarge))
-            .overlay(
-                GagShapes.cornerRadius(GagShapes.radiusXLarge)
-                    .stroke(GagColors.brandOrange, lineWidth: 2)
+            .padding(.vertical, 11)
+            .background(
+                LinearGradient(
+                    colors: [Color(hex: 0x241F1C), Color(hex: 0x161412)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
             )
-            .shadow(color: GagColors.inkFixed.opacity(0.35), radius: 0, x: 3, y: 4)
+            .clipShape(GagShapes.cornerRadius(GagShapes.radiusCard))
+            .overlay(
+                GagShapes.cornerRadius(GagShapes.radiusCard)
+                    .strokeBorder(GagColors.brandOrange, lineWidth: 1.5)
+            )
+            .craveElevation(.level3)
         }
         .buttonStyle(CraveTactileButtonStyle(pressedScale: 0.98))
         .sensoryFeedback(.impact(weight: .light), trigger: cart.totalItems)
@@ -482,7 +497,7 @@ struct BrandIntroSplashOverlay: View {
 
     var body: some View {
         ZStack {
-            GagColors.background.ignoresSafeArea()
+            CraveBootHeroBackdrop()
 
             VStack(spacing: GagShapes.spacingXL) {
                 FestivalMarqueeBanner(openStallCount: 9, subtitle: "FRESH STALLS • ZERO QUEUES")
@@ -492,7 +507,11 @@ struct BrandIntroSplashOverlay: View {
                 VStack(spacing: GagShapes.spacingL) {
                     RotatingStarburstBadge(label: "SRM KTR", size: 64)
 
-                    CraveBrandMark(scale: 1.55)
+                    Image("CraveBootLogo")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxWidth: 300)
+                        .padding(.horizontal, GagShapes.spacingL)
                         .scaleEffect(stamped ? 1.0 : 0.72)
                         .opacity(stamped ? 1.0 : 0.2)
                         .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.68), value: stamped)
@@ -501,7 +520,7 @@ struct BrandIntroSplashOverlay: View {
 
                     Text("Fresh stalls, scheduled slots & zero lunchtime queues.")
                         .font(GagTypography.bodyLarge)
-                        .foregroundStyle(GagColors.onSurfaceVariant)
+                        .foregroundStyle(GagColors.paper.opacity(0.82))
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, GagShapes.spacingXL)
                 }
@@ -513,6 +532,7 @@ struct BrandIntroSplashOverlay: View {
                     .padding(.bottom, GagShapes.spacingXL)
             }
         }
+        .preferredColorScheme(.dark)
         .onAppear { stamped = true }
     }
 }

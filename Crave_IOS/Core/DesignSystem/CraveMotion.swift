@@ -185,58 +185,138 @@ struct CraveShimmerModifier: ViewModifier {
 struct CraveAnimatedAddButton: View {
     let isAvailable: Bool
     var compact: Bool = false
+    var quantity: Int = 0
+    var maxQuantity: Int = CartMath.maxQuantity
+    var itemName: String = "item"
     let onAdd: () -> Void
+    var onDecrement: (() -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var justAdded = false
-    @State private var hapticTrigger = 0
+    @State private var addTrigger = 0
+    @State private var decrementTrigger = 0
+
+    private var isInCart: Bool { quantity > 0 }
+    private var circleSize: CGFloat { compact ? 28 : 30 }
+    private var barHeight: CGFloat { compact ? 34 : 36 }
+    private var barAnimation: Animation? {
+        CraveMotion.resolveGentle(CraveMotion.addToCart, reduceMotion: reduceMotion)
+    }
 
     var body: some View {
+        Group {
+            if isInCart {
+                expandedStepperBar
+                    .transition(.asymmetric(
+                        insertion: .scale(scale: 0.85, anchor: .trailing).combined(with: .opacity),
+                        removal: .scale(scale: 0.85, anchor: .trailing).combined(with: .opacity)
+                    ))
+            } else {
+                singleAddButton
+                    .transition(.asymmetric(
+                        insertion: .scale(scale: 0.85, anchor: .trailing).combined(with: .opacity),
+                        removal: .scale(scale: 0.85, anchor: .trailing).combined(with: .opacity)
+                    ))
+            }
+        }
+        .animation(barAnimation, value: isInCart)
+        .frame(minHeight: 44)
+        .sensoryFeedback(.impact(weight: .medium, intensity: 0.85), trigger: addTrigger)
+        .sensoryFeedback(.selection, trigger: decrementTrigger)
+    }
+
+    private var singleAddButton: some View {
         Button {
-            hapticTrigger += 1
+            addTrigger &+= 1
             onAdd()
-            withAnimation(CraveMotion.resolveGentle(CraveMotion.addToCart, reduceMotion: reduceMotion)) {
-                justAdded = true
-            }
-            Task {
-                try? await Task.sleep(for: .milliseconds(700))
-                withAnimation(CraveMotion.resolveGentle(CraveMotion.press, reduceMotion: reduceMotion)) {
-                    justAdded = false
-                }
-            }
         } label: {
             Group {
                 if compact {
-                    Image(systemName: justAdded ? "checkmark" : "plus")
+                    Image(systemName: "plus")
                         .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(justAdded ? GagColors.inkFixed : Color(hex: 0xFFFDF9))
-                        .frame(width: 32, height: 32)
-                        .background(justAdded ? GagColors.craveChartreuse : GagColors.brandOrange)
+                        .foregroundStyle(Color(hex: 0xFFFDF9))
+                        .frame(width: 34, height: 34)
+                        .background(GagColors.brandOrange)
                         .clipShape(Circle())
-                        .overlay(Circle().stroke(GagColors.ink, lineWidth: 1.5))
+                        .overlay(Circle().strokeBorder(GagColors.inkFixed, lineWidth: 1.5))
+                        .craveElevation(.level2, tint: GagColors.brandOrange)
                 } else {
                     HStack(spacing: 4) {
-                        Image(systemName: justAdded ? "checkmark" : "plus")
+                        Image(systemName: "plus")
                             .font(.system(size: 12, weight: .bold))
-                        Text(justAdded ? "Added" : "Add")
+                        Text("Add")
                             .font(GagTypography.labelMedium)
                     }
-                    .foregroundStyle(justAdded ? GagColors.inkFixed : Color(hex: 0xFFFDF9))
-                    .padding(.horizontal, 12)
-                    .frame(height: 32)
-                    .background(justAdded ? GagColors.craveChartreuse : GagColors.brandOrange)
+                    .foregroundStyle(Color(hex: 0xFFFDF9))
+                    .padding(.horizontal, 13)
+                    .frame(height: 34)
+                    .background(GagColors.brandOrange)
                     .clipShape(Capsule())
-                    .overlay(Capsule().stroke(GagColors.inkFixed, lineWidth: 1.25))
+                    .overlay(Capsule().strokeBorder(GagColors.inkFixed, lineWidth: 1.5))
+                    .craveElevation(.level2, tint: GagColors.brandOrange)
                 }
             }
-            .contentTransition(.symbolEffect(.replace))
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(CraveTactileButtonStyle(pressedScale: 0.90))
         .disabled(!isAvailable)
         .opacity(isAvailable ? 1 : 0.4)
-        .sensoryFeedback(.impact(weight: .medium, intensity: 0.85), trigger: hapticTrigger)
+    }
+
+    private var expandedStepperBar: some View {
+        let canIncrement = isAvailable && quantity < maxQuantity
+        return HStack(spacing: compact ? 4 : 6) {
+            Button {
+                decrementTrigger &+= 1
+                onDecrement?()
+            } label: {
+                Image(systemName: "minus")
+                    .font(.system(size: compact ? 11 : 12, weight: .bold))
+                    .foregroundStyle(Color(hex: 0xFFFDF9))
+                    .frame(width: circleSize, height: circleSize)
+                    .background(GagColors.brandOrange)
+                    .clipShape(Circle())
+                    .overlay(Circle().strokeBorder(GagColors.inkFixed, lineWidth: 1.25))
+                    .contentShape(Circle().inset(by: -6))
+            }
+            .buttonStyle(CraveTactileButtonStyle(pressedScale: 0.88))
+            .accessibilityLabel(quantity <= 1 ? "Remove \(itemName) from cart" : "Decrease \(itemName) quantity")
+            .accessibilityIdentifier("decrementCartItem")
+
+            Text("\(quantity)")
+                .font(GagTypography.mono)
+                .fontWeight(.bold)
+                .monospacedDigit()
+                .foregroundStyle(GagColors.onSurface)
+                .frame(minWidth: compact ? 18 : 22)
+                .multilineTextAlignment(.center)
+                .contentTransition(.numericText(value: Double(quantity)))
+                .accessibilityIdentifier("cartItemQuantity")
+
+            Button {
+                addTrigger &+= 1
+                onAdd()
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: compact ? 11 : 12, weight: .bold))
+                    .foregroundStyle(canIncrement ? Color(hex: 0xFFFDF9) : GagColors.onSurfaceDim)
+                    .frame(width: circleSize, height: circleSize)
+                    .background(canIncrement ? GagColors.brandOrange : GagColors.surfaceVariant)
+                    .clipShape(Circle())
+                    .overlay(Circle().strokeBorder(GagColors.inkFixed, lineWidth: 1.25))
+                    .contentShape(Circle().inset(by: -6))
+            }
+            .buttonStyle(CraveTactileButtonStyle(pressedScale: 0.88))
+            .disabled(!canIncrement)
+            .accessibilityLabel("Increase \(itemName) quantity")
+            .accessibilityIdentifier("incrementCartItem")
+        }
+        .padding(.horizontal, 3)
+        .frame(height: barHeight)
+        .background(GagColors.surfaceElevated)
+        .clipShape(Capsule())
+        .overlay(Capsule().strokeBorder(GagColors.cardBorder, lineWidth: 1.5))
+        .craveElevation(.level2)
     }
 }
 

@@ -20,18 +20,17 @@ nonisolated enum AppTheme {
     static var screenBackground: Color { GagColors.background }
 }
 
-/// Card surface style used throughout (Paper + Ink adaptive panel).
+/// Card surface style used throughout (Soft Depth + Paper/Night adaptive panel).
 nonisolated struct GagCardStyle: ViewModifier {
     var padding: CGFloat = GagShapes.spacingL
 
     func body(content: Content) -> some View {
         content
             .padding(padding)
-            .background(GagColors.surface)
-            .clipShape(GagShapes.cornerRadius(GagShapes.radiusXLarge))
-            .overlay(
-                GagShapes.cornerRadius(GagShapes.radiusXLarge)
-                    .stroke(GagColors.outline, lineWidth: 1)
+            .craveSurface(
+                level: .level1,
+                radius: GagShapes.radiusCard,
+                fill: GagColors.surfacePrimary
             )
     }
 }

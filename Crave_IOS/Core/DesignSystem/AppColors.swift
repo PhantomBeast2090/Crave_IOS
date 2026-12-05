@@ -86,11 +86,31 @@ nonisolated enum GagColors {
 
     // ─── Adaptive surfaces (Day Market Paper vs Night Market Espresso) ───
     static let background = Color(light: 0xE9E1D5, dark: 0x000000)
-    static let surface = Color(light: 0xFFFDF9, dark: 0x111111)
+    static let surface = Color(light: 0xFFFDF9, dark: 0x141416)
+    static let surfacePrimary = surface
+    static let surfaceElevated = Color(light: 0xFFFFFF, dark: 0x1D1D20)
+    static let surfaceSubtle = Color(light: 0xDFD5C5, dark: 0x19191C)
     static let surfaceVariant = Color(light: 0xDFD5C5, dark: 0x1C1C1E)
     static let surfaceHighest = Color(light: 0xD4C8B6, dark: 0x262629)
     static let outline = Color(light: 0xC9BEB0, dark: 0x2C2C2E)
     static let outlineVariant = Color(light: 0xDFD5C5, dark: 0x1F1F22)
+
+    /// Subtle translucent rim used for hairline dividers.
+    static let hairline = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(white: 1.0, alpha: 0.11)
+            : UIColor(hex: 0x1C1B1A, alpha: 0.08)
+    })
+
+    /// Crisp Paper + Ink border paired with Soft-Depth elevation shadows.
+    static let cardBorder = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(hex: 0xF5F1EA, alpha: 0.48)
+            : UIColor(hex: 0x1C1B1A, alpha: 1.0)
+    })
+
+    /// Warm espresso ambient shadow base (light) / deep black shadow (dark).
+    static let shadowWarm = Color(light: 0x261B12, dark: 0x000000)
 
     // ─── Adaptive text ────────────────────────────────────────────
     static let onBackground = Color(light: 0x1C1B1A, dark: 0xF5F1EA)

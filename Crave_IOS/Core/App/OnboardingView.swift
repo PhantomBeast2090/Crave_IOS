@@ -59,12 +59,8 @@ struct OnboardingView: View {
             HStack(spacing: GagShapes.spacingS) {
                 ForEach(pages.indices, id: \.self) { index in
                     Capsule()
-                        .fill(currentPage == index ? GagColors.brandOrange : GagColors.outline)
+                        .fill(currentPage == index ? GagColors.brandOrange : GagColors.surfaceSubtle)
                         .frame(width: currentPage == index ? 24 : 8, height: 8)
-                        .overlay(
-                            Capsule()
-                                .stroke(GagColors.ink, lineWidth: currentPage == index ? 1 : 0)
-                        )
                         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: currentPage)
                 }
             }
